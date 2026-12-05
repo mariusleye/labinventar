@@ -1393,7 +1393,7 @@ function dataReady(){ return !!(STATE && STATE.inventar && STATE.einsaetze); }
 var PLAN_EI=null, PLAN_HL=new Set(), PICKERS={}, SERIE=[];
 var SEL=new Set(), SEARCH_LIMIT=300, ARCHIV=null, INV_BOX=null;
 var DEEPLINK=(new URLSearchParams(location.search).get('box')||'');
-var APP_VERSION='v84';
+var APP_VERSION='v85';
 var Mreag={}, McountR={}, Mdef={};
 var REAG_TYPE=null, REAG_DEF=null, REAG_ROWS=null, REAG_FORM_DEF=null, REAG_FORM_TYPE=null;
 var REAG_LINK=null, TYPE_FIELDS=[], RSEL=new Set();
@@ -6550,34 +6550,56 @@ if(!hasDeepLink && authTokenLoad()){
 authBoot();
 
 
-/* ================= Lageplan als 3D-Modell (Release 5, überarbeitet) =================
-   Gerät als echter 3D-Körper (Gehäuse mit Tiefe, Innenraum, Fachböden, massive Racks/Einsätze).
-   Ablauf: Tür schwingt auf → Fach antippen → Rack fährt aus dem Gerät → daneben steht das Rack groß
-   als Turm, die gewählte Schublade fährt heraus und zeigt die Boxen (Deckel mit Belegungspunkten,
-   Farbe = verantwortliche Person) → Box hebt sich → Rasterkarte (openBoxMap) mit pulsierendem Feld.
+/* ================= Lageplan als 3D-Modell (Release 5, zweite Überarbeitung) =================
+   Oben eine Geräteleiste (alle Geräte mit Temperatur, Belegung, Treffern). Darunter das Gerät als
+   3D-Körper (Gehäuse mit Tiefe, Innenraum, Fachböden, massive Racks/Einsätze) und rechts
+   – ohne Auswahl: Übersicht des Geräts bzw. des Fachs als antippbare Liste mit Belegungsbalken,
+   – mit Rack: das Rack groß als Turm; die gewählte Schublade fährt als Wanne mit Wänden heraus und
+     zeigt die Boxen (Deckel mit Belegungspunkten, Farbe = verantwortliche Person).
+   Ablauf: Tür → Fach → Rack → Schublade → Box → Rasterkarte (openBoxMap) mit pulsierendem Feld.
+   „Freie Plätze“ blendet statt der Suchtreffer die freien Boxplätze je Rack/Schublade ein.
    Gerätearten über Geraete.Typ: „Kühlschrank …“ / „4 °C“ = Kühlschrank (Glasböden, Einsätze als
-   Kunststoff-Wannen), alles andere = Stand-Gefrierschrank (Edelstahl-Racks mit Schubladen).
-   Ansicht mit Maus/Finger seitlich ziehen = drehen. Reines CSS-3D, keine Bibliothek;
-   prefers-reduced-motion schaltet die Animation ab. */
+   offene Kunststoff-Wannen), alles andere = Stand-Gefrierschrank (Edelstahl-Racks mit Schubladen).
+   Seitlich ziehen = drehen, Esc = eine Ebene zurück, Tab/Enter bedient alle Ebenen.
+   Reines CSS-3D, keine Bibliothek; prefers-reduced-motion schaltet die Animation ab. */
 var FM={g:null,open:false,et:null,ei:null,sch:null,box:null,pos:null};
-var FM_C=null, FM_HL=new Set(), FM_RUN=0, FM_SHOWN_BOX=null, FM_POS={};
+var FM_C=null, FM_HL=new Set(), FM_RUN=0, FM_SHOWN_BOX=null, FM_POS={}, FM_FREE=false;
 var FM_DRY={cab:0, tw:0};   // vom Nutzer gezogene Zusatzdrehung (bleibt beim Neuzeichnen)
 var FM_RM=!!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 var FM_STEP=FM_RM?0:560;
 var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5f3fc','#e9d5ff','#fecaca','#d9f99d'];
+var FM_BTN=' role="button" tabindex="0"';
 
 (function fmCss(){
   var css=[
-  '#fmodel{margin-top:6px;--fm-acc:var(--accent,#0f766e)}',
+  '#fmodel{margin-top:6px;--fm-acc:var(--accent,#0f766e);--fm-free:#2563eb}',
+  '#fmodel [data-fm]:focus-visible{outline:2px solid var(--fm-acc);outline-offset:2px}',
+  /* ---------- Geräteleiste ---------- */
+  '.fm-devs{position:relative;display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;margin:0 -2px 2px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}',
+  '.fm-dev{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);color:inherit;',
+  '  border-radius:10px;padding:6px 11px 6px 8px;cursor:pointer;font:inherit;text-align:left;margin-top:6px}',
+  '@media (min-width:760px){.fm-devs{flex-wrap:wrap;overflow:visible;gap:0 8px}}',
+  '.fm-dev:hover{border-color:var(--fm-acc)}',
+  '.fm-dev.sel{border-color:var(--fm-acc);box-shadow:0 0 0 2px rgba(15,118,110,.22);background:rgba(15,118,110,.07)}',
+  '.fm-dev .ic{position:relative;width:17px;height:28px;border-radius:4px;flex:0 0 auto;background:linear-gradient(160deg,#fff,#cfd8e2);box-shadow:inset 0 0 0 1px rgba(15,23,42,.4)}',
+  '.fm-dev .ic::before{content:"";position:absolute;left:1px;right:1px;top:1px;height:6px;border-radius:3px 3px 0 0;background:#94a3b8}',
+  '.fm-dev .ic::after{content:"";position:absolute;right:3px;top:11px;width:2px;height:9px;border-radius:1px;background:#64748b}',
+  '.fm-dev .ic.t80::before{background:#e11d48}.fm-dev .ic.t20::before{background:#0ea5e9}.fm-dev .ic.t4::before{background:#22c55e}',
+  '.fm-dev .tx{display:block;min-width:58px}',
+  '.fm-dev .tx b{display:block;font-size:12.5px;line-height:1.15}',
+  '.fm-dev .tx small{display:block;font-size:10.5px;color:var(--mut);white-space:nowrap}',
+  '.fm-dev .br{display:block;height:3px;border-radius:2px;background:rgba(100,116,139,.22);margin-top:3px;overflow:hidden}',
+  '.fm-dev .br i{display:block;height:100%;background:var(--fm-acc)}',
   '.fm-crumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;min-height:30px}',
   '.fm-crumbs a{color:var(--accent);cursor:pointer;text-decoration:none}',
   '.fm-crumbs a:hover{text-decoration:underline}',
   '.fm-crumbs .sep{color:var(--mut)}',
+  '.fm-crumbs .fm-frb{margin-left:auto}',
+  '.fm-crumbs .fm-frb.active{background:var(--fm-free);border-color:var(--fm-free);color:#fff}',
   '.fm-wrap{display:flex;gap:10px 26px;flex-wrap:wrap;align-items:flex-start}',
   /* ---------- Bühne + Gerät ---------- */
-  '.fm-stage{position:relative;perspective:2300px;perspective-origin:42% 40%;padding:64px 92px 34px 104px;flex:0 0 auto;touch-action:pan-y;user-select:none;cursor:grab}',
-  '.fm-stage.drag{cursor:grabbing}',
-  '.fm-stage::after{content:"";position:absolute;left:96px;right:40px;bottom:16px;height:34px;border-radius:50%;background:radial-gradient(ellipse at 45% 50%,rgba(15,23,42,.30),rgba(15,23,42,0) 70%);pointer-events:none}',
+  '.fm-stage{position:relative;perspective:2300px;perspective-origin:42% 40%;padding:64px 92px 40px 104px;flex:0 0 auto;touch-action:pan-y;user-select:none;cursor:grab}',
+  '.fm-stage.drag,.fm-tw-stage.drag{cursor:grabbing}',
   '.fm-cab{--d:118px;--rx:-11deg;--ry:-27deg;--dry:0deg;--door:0deg;position:relative;width:min(300px,calc(100vw - 190px));transform-style:preserve-3d;',
   '  transform:rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--dry)));transition:transform 1s cubic-bezier(.3,.7,.2,1);',
   '  --b1:#ffffff;--b2:#e6ebf1;--s1:#d5dce5;--s2:#b8c3cf;--t1:#f4f6f9;--t2:#dfe5ec;--in1:#eef3f8;--in2:#d9e3ee;--gk:#cfd8e2;--ctl:#e9eef3}',
@@ -6585,6 +6607,9 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.fm-stage.drag .fm-cab{transition:none}',
   '.fm-cab.k-fridge{--in1:#fffdf6;--in2:#f3efe2}',
   '.fm-cab.t80{--ctl:#1e293b}',
+  /* Schatten als Fläche auf dem Boden (liegt im 3D-Raum, dreht sich mit) */
+  '.fm-cab::after{content:"";position:absolute;left:-30%;right:-22%;top:100%;height:calc(var(--d) * 3);transform-origin:top;pointer-events:none;',
+  '  transform:translateZ(calc(var(--d) * 1.3)) rotateX(-90deg);background:radial-gradient(ellipse at 52% 62%,rgba(15,23,42,.30),rgba(15,23,42,0) 60%)}',
   '.fm-face{position:absolute;backface-visibility:visible}',
   '.fm-o-top{left:0;right:0;bottom:100%;height:var(--d);transform-origin:bottom;transform:rotateX(90deg);border-radius:14px 14px 0 0;',
   '  background:linear-gradient(0deg,var(--t1),var(--t2))}',
@@ -6628,7 +6653,8 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.fm-snum{position:absolute;left:3px;top:50%;transform:translateY(-50%);font:700 10px/1 system-ui;color:#475569;',
   '  background:rgba(255,255,255,.85);border:1px solid rgba(100,116,139,.35);border-radius:9px;padding:4px 5px;min-width:12px;text-align:center}',
   '.fm-heat{position:absolute;left:8px;top:6px;width:4px;height:9px;border-radius:2px}',
-  '.fm-shelf:hover .fm-snum{border-color:var(--fm-acc);color:var(--fm-acc)}',
+  '.fm-shelf:hover .fm-snum,.fm-shelf.hov .fm-snum{border-color:var(--fm-acc);color:var(--fm-acc)}',
+  '.fm-shelf.hov .fm-sp{background:linear-gradient(180deg,#99f6e4,#2dd4bf)}',
   '.fm-shelf.sel .fm-snum{background:var(--fm-acc);border-color:var(--fm-acc);color:#fff}',
   '.fm-shelf.sel .fm-sp{background:linear-gradient(180deg,#5eead4,#0f766e)}',
   '.fm-shelf.sel .fm-sp::before{background:linear-gradient(0deg,rgba(94,234,212,.75),rgba(94,234,212,.25))}',
@@ -6643,8 +6669,8 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.fm-rf i:first-of-type{border-top:0}',
   '.fm-rf i::after{content:"";position:absolute;left:32%;right:32%;top:calc(50% - 1.5px);height:3px;border-radius:2px;background:#3f4b5b;box-shadow:0 1px 0 rgba(255,255,255,.6)}',
   '.fm-rled{position:absolute;left:3px;right:3px;top:3px;height:4px;border-radius:2px;z-index:1}',
-  '.fm-rnum{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);font:700 9.5px/1 system-ui;color:#1e293b;background:rgba(255,255,255,.88);',
-  '  border-radius:3px;padding:2px 4px;z-index:1}',
+  '.fm-rnum{position:absolute;left:20%;right:20%;bottom:3px;text-align:center;font:700 9.5px/1 system-ui;color:#1e293b;background:rgba(255,255,255,.96);',
+  '  border-radius:3px;padding:2px 0;z-index:1;box-shadow:0 0 0 1px rgba(51,65,85,.25)}',
   '.fm-rt{left:0;right:0;bottom:100%;height:var(--rd);transform-origin:bottom;transform:rotateX(90deg);background:linear-gradient(0deg,#dfe5ec,#9eabba);transition:opacity .4s}',
   '.fm-rs{top:0;bottom:0;left:100%;width:var(--rd);transform-origin:left;transform:rotateY(90deg);',
   '  background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 2px,transparent 2px 12px),linear-gradient(90deg,#8d9aab,#5f6d7e);transition:opacity .4s}',
@@ -6652,12 +6678,17 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.k-fridge .fm-rf i{display:none}',
   '.k-fridge .fm-rt{background:rgba(203,225,240,.65);box-shadow:inset 0 0 0 2px rgba(100,130,160,.5)}',
   '.k-fridge .fm-rs{background:linear-gradient(90deg,rgba(210,225,238,.95),rgba(180,200,220,.95))}',
-  '.fm-rack:hover{transform:translateZ(10px)}',
+  '.fm-rack:hover,.fm-rack.hov{transform:translateZ(10px)}',
+  '.fm-rack.hov .fm-rf{box-shadow:inset 0 0 0 2px var(--fm-acc)}',
   '.fm-rack.sel{transform:translateZ(calc(var(--d) * .78))}',
   '.fm-rack.sel .fm-rf{box-shadow:inset 0 0 0 2px var(--fm-acc),0 0 14px rgba(15,118,110,.45)}',
-  '.fm-rack.hit .fm-rf{box-shadow:inset 0 0 0 2px var(--fm-acc),0 0 10px rgba(15,118,110,.55)}',
+  '.fm-rack.hit .fm-rf{box-shadow:inset 0 0 0 2px var(--fm-acc),0 0 10px rgba(15,118,110,.55);animation:fmHit 1.4s ease-in-out 3}',
+  '@keyframes fmHit{50%{box-shadow:inset 0 0 0 2px var(--fm-acc),0 0 20px rgba(15,118,110,.95)}}',
   '.fm-cab.focus .fm-shelf:not(.sel) .fm-rf,.fm-cab.focus .fm-shelf:not(.sel) .fm-rt,.fm-cab.focus .fm-shelf:not(.sel) .fm-rs{opacity:.42}',
-  '.fm-badge{position:absolute;top:-8px;right:-7px;background:var(--fm-acc);color:#fff;font:700 9px/15px system-ui;border-radius:9px;padding:0 5px;z-index:2}',
+  '.fm-cab.freemode .fm-rack.full .fm-rf,.fm-cab.freemode .fm-rack.full .fm-rt,.fm-cab.freemode .fm-rack.full .fm-rs{opacity:.3}',
+  '.fm-cab.freemode .fm-rack:not(.full) .fm-rf{box-shadow:inset 0 0 0 2px var(--fm-free)}',
+  '.fm-badge{position:absolute;top:-8px;right:-7px;background:var(--fm-acc);color:#fff;font:700 9px/15px system-ui;font-style:normal;border-radius:9px;padding:0 5px;z-index:2}',
+  '.fm-badge.free{background:var(--fm-free)}',
   /* Tür */
   '.fm-door{position:absolute;left:0;right:0;top:0;bottom:24px;transform-origin:left center;transform-style:preserve-3d;cursor:pointer;',
   '  transform:rotateY(var(--door)) translateZ(15px);transition:transform 1.05s cubic-bezier(.3,.7,.2,1)}',
@@ -6673,44 +6704,78 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.fm-dplate b{display:block;font:800 22px/1.1 system-ui;letter-spacing:.06em;color:#334155}',
   '.fm-dplate span{display:block;font-size:11px;color:#64748b;margin-top:3px}',
   '.fm-dplate .fm-lcd{display:inline-block;margin:8px 0 0}',
-  /* ---------- Rack-Turm ---------- */
+  /* ---------- Übersicht (rechts, solange kein Rack gewählt ist) ---------- */
   '.fm-panel{flex:1 1 320px;min-width:0}',
-  '.fm-tw-stage{position:relative;perspective:1300px;perspective-origin:30% -30%;display:flex;justify-content:center;padding:var(--twpt,70px) 30px var(--twpb,26px) 10px;',
-  '  touch-action:pan-y;user-select:none;cursor:grab}',
-  '.fm-tw-stage::after{content:"";position:absolute;left:18%;right:18%;bottom:8px;height:28px;border-radius:50%;background:radial-gradient(ellipse,rgba(15,23,42,.25),rgba(15,23,42,0) 70%);pointer-events:none}',
-  '.fm-tower{position:relative;transform-style:preserve-3d;transform:rotateX(-24deg) rotateY(calc(-30deg + var(--dry,0deg)));animation:fmTwIn .7s cubic-bezier(.3,.7,.2,1)}',
-  '@keyframes fmTwIn{0%{transform:rotateX(-24deg) rotateY(calc(-30deg + var(--dry,0deg))) translate3d(-90px,0,-320px)}100%{transform:rotateX(-24deg) rotateY(calc(-30deg + var(--dry,0deg)))}}',
+  '.fm-ov{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}',
+  '.fm-ov .hd{font-size:13.5px;margin-bottom:8px}.fm-ov .hd span{color:var(--mut);font-size:12px}',
+  '.fm-kpi{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}',
+  '.fm-kpi span{border:1px solid var(--line);border-radius:9px;padding:5px 10px;font-size:11px;color:var(--mut)}',
+  '.fm-kpi b{display:block;font-size:17px;line-height:1.15;color:var(--fg,inherit)}',
+  '.fm-row{display:grid;grid-template-columns:24px minmax(64px,.9fr) minmax(50px,1fr) auto;gap:8px;align-items:center;padding:6px;border-radius:8px;cursor:pointer;font-size:12.5px}',
+  '.fm-row:hover{background:rgba(15,118,110,.08)}',
+  '.fm-row .nr{font:700 10.5px/20px system-ui;width:20px;height:20px;border-radius:50%;text-align:center;border:1px solid rgba(100,116,139,.45);color:var(--mut)}',
+  '.fm-row.hit .nr{background:var(--fm-acc);border-color:var(--fm-acc);color:#fff}',
+  '.fm-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.fm-row .bar{height:8px;border-radius:4px;background:rgba(100,116,139,.2);overflow:hidden}',
+  '.fm-row .bar i{display:block;height:100%;border-radius:4px;background:var(--fm-acc)}',
+  '.fm-row .mt{font-size:11px;color:var(--mut);white-space:nowrap;text-align:right}',
+  '.fm-row .mt b{color:var(--fm-acc)}.fm-row .mt u{text-decoration:none;color:var(--fm-free);font-weight:700}',
+  '.fm-tip{font-size:11.5px;color:var(--mut);margin-top:8px;line-height:1.5}',
+  '.fm-tip b{color:var(--fg,inherit)}',
+  /* ---------- Rack-Turm ---------- */
+  '.fm-tw-stage{position:relative;perspective:1300px;perspective-origin:30% -30%;display:flex;justify-content:center;',
+  '  padding:var(--twpt,70px) 30px var(--twpb,26px) var(--twpl,10px);touch-action:pan-y;user-select:none;cursor:grab}',
+  '.fm-tower{position:relative;transform-style:preserve-3d;transform:rotateX(-34deg) rotateY(calc(-30deg + var(--dry,0deg)));animation:fmTwIn .7s cubic-bezier(.3,.7,.2,1)}',
+  '@keyframes fmTwIn{0%{transform:rotateX(-34deg) rotateY(calc(-30deg + var(--dry,0deg))) translate3d(-90px,0,-320px)}100%{transform:rotateX(-34deg) rotateY(calc(-30deg + var(--dry,0deg)))}}',
+  '.fm-tower::after{content:"";position:absolute;left:-30%;right:-30%;top:100%;height:calc(var(--td) * 2.3);transform-origin:top;pointer-events:none;',
+  '  transform:translateZ(calc(var(--td) * 1.15)) rotateX(-90deg);background:radial-gradient(ellipse at 50% 60%,rgba(15,23,42,.28),rgba(15,23,42,0) 62%)}',
+  '.fm-tower.solo::after{left:-14%;right:-14%;height:calc(var(--td) * 1.3);transform:translateZ(calc(var(--td) * .14)) rotateX(-90deg);',
+  '  background:linear-gradient(180deg,rgba(186,230,253,.45),rgba(186,230,253,.2));box-shadow:inset 0 0 0 1.5px rgba(125,180,220,.75),0 0 0 4px rgba(125,180,220,.25)}',
   '.fm-tw-top{left:0;right:0;bottom:100%;height:var(--td);transform-origin:bottom;transform:rotateX(90deg);border-radius:3px;',
   '  background:linear-gradient(0deg,#e9eef3,#a9b5c3)}',
   '.fm-tw-side{top:0;bottom:0;left:100%;width:var(--td);transform-origin:left;transform:rotateY(90deg);',
   '  background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 2px,transparent 2px 16px),linear-gradient(90deg,#8d9aab,#5b6879)}',
   '.k-fridge .fm-tw-top{background:rgba(203,225,240,.35);box-shadow:inset 0 0 0 2px rgba(100,130,160,.5)}',
   '.k-fridge .fm-tw-side{background:linear-gradient(90deg,rgba(214,228,240,.95),rgba(186,205,224,.95))}',
-  '.fm-dr{position:relative;height:var(--dh);transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,.7,.2,1)}',
-  '.fm-dr.open{transform:translateZ(calc(var(--td) * .8))}',
-  '.fm-dr-front{position:absolute;inset:0;display:flex;align-items:center;gap:6px;padding:0 8px;cursor:pointer;font:600 10.5px/1.15 system-ui;color:#1e293b;',
+  /* Fach im Turm: dunkle Öffnung, darin die Schublade als Wanne (Boden + 3 Wände + Front) */
+  '.fm-slot{position:relative;height:var(--dh);transform-style:preserve-3d;background:linear-gradient(180deg,#0b1220,#3b4757)}',
+  '.solo .fm-slot{background:none}',
+  '.fm-dr{position:absolute;inset:0;transform-style:preserve-3d;transform:translateZ(.6px);transition:transform .7s cubic-bezier(.3,.7,.2,1)}',
+  '.fm-dr.open{transform:translateZ(calc(var(--td) - 6px))}',
+  '.solo .fm-dr,.solo .fm-dr.open{transform:translateZ(.6px)}',
+  '.fm-dr-front{position:absolute;left:0;right:0;bottom:0;height:100%;transition:height .55s cubic-bezier(.3,.7,.2,1);display:flex;align-items:center;gap:6px;padding:0 8px;cursor:pointer;font:600 10.5px/1.15 system-ui;color:#1e293b;',
   '  background:linear-gradient(180deg,#f8fafc,#cfd8e2 60%,#aab6c4);box-shadow:inset 0 0 0 1px rgba(51,65,85,.5),inset 0 1px 0 #fff;border-radius:2px}',
   '.fm-dr-front .lb{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}',
   '.fm-dr-front .lb small{display:block;font-weight:500;color:#475569;font-size:9.5px}',
-  '.fm-dr-front .hd{width:34px;height:7px;border-radius:4px;background:linear-gradient(180deg,#5b6879,#2f3a48);box-shadow:0 2px 2px rgba(15,23,42,.3)}',
+  '.fm-dr-front .hd{width:34px;height:7px;border-radius:4px;flex:0 0 auto;background:linear-gradient(180deg,#5b6879,#2f3a48);box-shadow:0 2px 2px rgba(15,23,42,.3)}',
   '.fm-dr-front .ld{width:8px;height:8px;border-radius:50%;flex:0 0 auto;box-shadow:inset 0 0 0 1px rgba(15,23,42,.25)}',
-  '.fm-dr-front .ht{background:var(--fm-acc);color:#fff;border-radius:8px;padding:1px 5px;font-size:9px}',
+  '.fm-dr-front .ht{background:var(--fm-acc);color:#fff;border-radius:8px;padding:1px 5px;font-size:9px;flex:0 0 auto}',
+  '.fm-dr-front .ht.free{background:var(--fm-free)}',
   '.fm-dr:hover .fm-dr-front{background:linear-gradient(180deg,#f0fdfa,#c7e9e2 60%,#9cc9bf)}',
   '.fm-dr.open .fm-dr-front{box-shadow:inset 0 0 0 2px var(--fm-acc),0 0 12px rgba(15,118,110,.35)}',
-  '.k-fridge .fm-dr-front{background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(214,230,242,.96))}',
-  '.fm-dr-side{top:30%;bottom:0;left:calc(100% - 3px);width:calc(var(--td) - 6px);transform-origin:left;transform:rotateY(90deg);',
-  '  background:linear-gradient(90deg,#c3ccd7,#9aa7b6);border-radius:0 3px 0 0}',
+  '.fm-tower:not(.solo) .fm-dr.open .fm-dr-front{height:max(20px,34%)}',
+  '.fm-tower:not(.solo) .fm-dr.open .fm-dr-front small{display:none}',
+  '.solo .fm-dr-front{height:62%}',
+  '.fm-dr-wl,.fm-dr-wr{bottom:2px;height:var(--wh);width:calc(var(--td) - 8px);transform-origin:left;transform:rotateY(90deg)}',
+  '.fm-dr-wl{left:4px;background:linear-gradient(90deg,#e3e8ee,#b9c4d0)}',
+  '.fm-dr-wr{left:calc(100% - 4px);background:linear-gradient(90deg,#c3ccd7,#8f9cac)}',
+  '.fm-dr-wb{left:4px;right:4px;bottom:2px;height:var(--wh);transform:translateZ(calc(-1 * (var(--td) - 8px)));background:linear-gradient(180deg,#eef2f6,#c3ccd7)}',
   '.fm-dr-floor{position:absolute;left:4px;right:4px;bottom:2px;height:calc(var(--td) - 8px);transform-origin:bottom;transform:rotateX(90deg);',
   '  transform-style:preserve-3d;display:grid;gap:6px;padding:7px;box-sizing:border-box;',
   '  background:repeating-linear-gradient(0deg,rgba(15,23,42,.06) 0 2px,transparent 2px 10px),linear-gradient(0deg,#d5dde6,#eef2f6)}',
-  '.fm-bx{position:relative;transform-style:preserve-3d;cursor:pointer;transition:transform .5s cubic-bezier(.3,.7,.2,1)}',
+  '.k-fridge .fm-dr-front{background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(214,230,242,.72));box-shadow:inset 0 0 0 1.5px rgba(100,130,160,.6)}',
+  '.k-fridge .fm-dr-wl,.k-fridge .fm-dr-wr,.k-fridge .fm-dr-wb{background:rgba(203,225,240,.5);box-shadow:inset 0 0 0 1.5px rgba(100,130,160,.55)}',
+  '.k-fridge .fm-dr-floor{background:linear-gradient(0deg,rgba(214,230,242,.95),rgba(240,247,252,.95))}',
+  '.solo .fm-dr-front .hd,.solo .fm-dr-front small{display:none}',
+  '.solo .fm-dr-front{cursor:default}',
+  /* Boxen */
+  '.fm-bx{position:relative;min-width:0;min-height:0;transform-style:preserve-3d;cursor:pointer;transition:transform .5s cubic-bezier(.3,.7,.2,1)}',
   '.fm-bx-lid{position:absolute;inset:0;transform:translateZ(var(--bh));border-radius:3px;background-color:var(--lid);background-size:cover;',
   '  box-shadow:inset 0 0 0 1px rgba(15,23,42,.35),inset 0 0 0 3px rgba(255,255,255,.35)}',
-  '.fm-bx-lid span{position:absolute;left:3px;top:3px;font:800 9px/1 system-ui;color:#1e293b;background:rgba(255,255,255,.8);border-radius:3px;padding:2px 3px}',
+  '.fm-bx-lid span{position:absolute;left:3px;top:3px;font:800 9px/1 system-ui;color:#1e293b;background:rgba(255,255,255,.85);border-radius:3px;padding:2px 3px}',
+  '.fm-bx-lid em{position:absolute;right:3px;bottom:3px;font:700 9px/1 system-ui;font-style:normal;color:#fff;background:rgba(15,23,42,.62);border-radius:7px;padding:2px 4px}',
   '.fm-bx-fr{position:absolute;left:0;right:0;top:100%;height:var(--bh);transform-origin:top;transform:rotateX(90deg);background:var(--lid);',
-  '  box-shadow:inset 0 0 0 1px rgba(15,23,42,.35),inset 0 0 40px rgba(15,23,42,.10);display:flex;align-items:center;justify-content:center;gap:3px;',
-  '  font:800 10px/1 system-ui;color:#1e293b;white-space:nowrap;overflow:hidden}',
-  '.fm-bx-fr em{font-style:normal;font-weight:600;font-size:9px;color:#334155;background:rgba(255,255,255,.7);border-radius:6px;padding:1px 4px}',
+  '  box-shadow:inset 0 0 0 1px rgba(15,23,42,.35),inset 0 0 40px rgba(15,23,42,.10)}',
   '.fm-bx-rs{position:absolute;top:0;bottom:0;left:100%;width:var(--bh);transform-origin:left;transform:rotateY(-90deg);background:var(--lid);',
   '  box-shadow:inset 0 0 0 1px rgba(15,23,42,.35),inset 0 0 40px rgba(15,23,42,.22)}',
   '.fm-bx:hover{transform:translateZ(5px)}',
@@ -6718,8 +6783,10 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.fm-bx.sel .fm-bx-lid,.fm-bx.hl .fm-bx-lid{box-shadow:inset 0 0 0 2px var(--fm-acc),0 0 14px rgba(15,118,110,.7)}',
   '.fm-bx.pulse .fm-bx-lid{animation:fmGlow 1.1s ease-in-out 3}',
   '@keyframes fmGlow{50%{box-shadow:inset 0 0 0 3px var(--fm-acc),0 0 26px rgba(15,118,110,.95)}}',
-  '.fm-bx.empty{border:1.5px dashed rgba(71,85,105,.55);border-radius:3px;display:flex;align-items:center;justify-content:center;font:700 12px system-ui;color:#64748b}',
-  '.fm-bx.empty:hover{border-color:var(--fm-acc);color:var(--fm-acc);background:rgba(15,118,110,.08)}',
+  '.fm-bx.free{border:1.5px dashed rgba(71,85,105,.5);border-radius:3px;display:flex;align-items:center;justify-content:center;font:700 13px system-ui;color:#64748b;',
+  '  background:rgba(255,255,255,.35)}',
+  '.fm-bx.free:hover{transform:none;border-color:var(--fm-acc);color:var(--fm-acc);background:rgba(15,118,110,.10)}',
+  '.fm-tower.freemode .fm-bx.free{border-color:var(--fm-free);color:var(--fm-free);background:rgba(37,99,235,.14)}',
   /* Lesbare Leiste unter dem Turm */
   '.fm-info{position:relative;z-index:1;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--bg)}',
   '.fm-info .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px}',
@@ -6727,15 +6794,14 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '.fm-chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:4px 8px 4px 4px;font-size:11.5px;cursor:pointer;background:var(--bg);max-width:100%}',
   '.fm-chip i{width:18px;height:18px;border-radius:4px;flex:0 0 auto;box-shadow:inset 0 0 0 1px rgba(15,23,42,.3)}',
   '.fm-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.fm-chip:hover{border-color:var(--fm-acc)}',
   '.fm-chip.sel{border-color:var(--fm-acc);box-shadow:0 0 0 2px rgba(15,118,110,.25)}',
-  '.fm-chip.free{border-style:dashed;color:var(--mut)}',
+  '.fm-chip.free{border-style:dashed;color:var(--mut);padding-left:8px}',
   '.fm-legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--mut)}',
   '.fm-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.25)}',
   '.fm-hits{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:10px;max-height:220px;overflow:auto}',
   '.fm-hits button{display:block;width:100%;text-align:left;margin:2px 0}',
-  '.fm-hint{font-size:12.5px;color:var(--mut);padding:12px;border:1px dashed var(--line);border-radius:12px;line-height:1.5}',
-  '.fm-hint b{color:var(--fg,inherit)}',
-  '.fm-scale{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut);margin-top:8px}',
+  '.fm-scale{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin-top:8px}',
   '.fm-scale span{display:inline-block;width:16px;height:8px;border-radius:2px}',
   'td.fm-cellpulse{animation:pl 1.1s ease-in-out 4;outline:3px solid var(--accent);outline-offset:1px}',
   '.fm-instant *,.fm-instant{transition:none!important;animation:none!important}',
@@ -6750,9 +6816,11 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
   '[data-theme="dark"] .k-freezer .fm-w-back{background:linear-gradient(180deg,#1f2a38,#141b25)}',
   '[data-theme="dark"] .k-fridge .fm-w-back{background:radial-gradient(ellipse at 50% 0%,rgba(255,240,200,.25),rgba(0,0,0,0) 65%),linear-gradient(180deg,#232a33,#181d24)}',
   '[data-theme="dark"] .fm-dr-floor{background:linear-gradient(0deg,#2a3340,#3a4552)}',
+  '[data-theme="dark"] .fm-bx.free{color:#cbd5e1;border-color:rgba(203,213,225,.5);background:rgba(255,255,255,.06)}',
+  '[data-theme="dark"] .fm-cab::after,[data-theme="dark"] .fm-tower:not(.solo)::after{background:radial-gradient(ellipse at 50% 60%,rgba(0,0,0,.55),rgba(0,0,0,0) 62%)}',
   '@media (prefers-reduced-motion: reduce){#fmodel *,#fmodel{transition:none!important;animation:none!important} td.fm-cellpulse{animation:none!important}}',
-  '@media (max-width:640px){.fm-stage{padding:54px 70px 26px 76px;perspective:1200px} .fm-cab{--d:96px;width:min(260px,calc(100vw - 160px))}',
-  '  .fm-tw-stage{padding-left:0;padding-right:20px}}'
+  '@media (max-width:640px){.fm-stage{padding:54px 70px 30px 76px;perspective:1200px} .fm-cab{--d:96px;width:min(260px,calc(100vw - 160px))}',
+  '  .fm-tw-stage{padding-right:20px} .fm-row{grid-template-columns:24px minmax(56px,.8fr) minmax(36px,.7fr) auto}}'
   ].join('\n');
   var st=document.getElementById('fmCss'); if(!st){ st=document.createElement('style'); st.id='fmCss'; document.head.appendChild(st); }
   st.textContent=css;
@@ -6761,39 +6829,53 @@ var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5
 /* ---- Umschalter Modell / Liste ---- */
 function planMode(){ try{ return localStorage.getItem('planMode')||'modell'; }catch(_){ return 'modell'; } }
 function setPlanMode(m){ try{ localStorage.setItem('planMode', m); }catch(_){} fmModeButtons(); renderPlan(); }
-function fmModeButtons(){ ['modell','liste'].forEach(function(m){ var b=document.getElementById('pm_'+m); if(b) b.classList.toggle('active', planMode()===m); }); }
+function fmModeButtons(){
+  ['modell','liste'].forEach(function(m){ var b=document.getElementById('pm_'+m); if(b) b.classList.toggle('active', planMode()===m); });
+  var lg=document.querySelector('#v-lageplan .legend'); if(lg) lg.style.display=(planMode()==='modell')?'none':'';   // Legende gehört zur Liste
+}
 function fmHide(){ var h=document.getElementById('fmodel'); if(h){ h.style.display='none'; h.innerHTML=''; } FM.g=null; }
 
 /* ---- Hilfen ---- */
+function fmN(n, one, many){ return n+' '+(n===1?one:many); }
 function fmDev(gId){ return (STATE.geraete||[]).filter(function(x){ return String(x.GeraetID)===String(gId); })[0]||{}; }
 function fmKind(g){ var t=String(g&&g.Typ||''); return (/^k(ü|ue)hlschrank/i.test(t) || /(^|[^\d-])4\s*°/.test(t)) ? 'fridge' : 'freezer'; }
 function fmTemp(g){ var t=String(g&&g.Typ||''), m=t.match(/-\s*\d+/);
   if(m) return m[0].replace(/\s/g,'')+' °C'; if(fmKind(g)==='fridge') return '4 °C'; if(/stickstoff/i.test(t)) return 'LN₂'; return ''; }
-function fmOcc(n, per){ return 'occ'+(n?Math.min(Math.ceil(n/per),3):0); }
 function fmHeat(n, per){ return 'fh'+(n?Math.min(Math.ceil(n/per),3):0); }
 function fmEl(kind, id){ var h=document.getElementById('fmodel'); if(!h) return null;
   var all=h.querySelectorAll('[data-fm="'+kind+'"]'); for(var i=0;i<all.length;i++) if(all[i].dataset.id===String(id)) return all[i]; return null; }
 function fmSchs(eiId){ return STATE.schubladen.filter(function(s){ return String(s.EinsatzID)===String(eiId); }).sort(byNr); }
+function fmPl(sc){ return sc.plaetze||STATE.defaultPlaetze||5; }
 function fmPath(boxId){
   var b=Mbox[boxId]; if(!b) return null; var sc=Msch[b.SchubladenID]; if(!sc) return null;
   var ei=Mei[sc.EinsatzID]; if(!ei) return null; var et=Met[ei.EtageID]; if(!et) return null;
   return { g:et.GeraetID, et:et.EtageID, ei:ei.EinsatzID, sch:sc.SchubladenID, box:boxId };
 }
+/* Zähler je Ebene: Einträge (et/ei/sch), Treffer (hEt/hEi/hSch), Boxplätze (cap) und Boxen (nb). */
 function fmCounts(hl){
-  var c={et:{},ei:{},sch:{},hEt:{},hEi:{},hSch:{}};
+  var c={et:{},ei:{},sch:{},hEt:{},hEi:{},hSch:{},cap:{et:{},ei:{},sch:{}},nb:{et:{},ei:{},sch:{}}};
+  function add(m,k,v){ m[k]=(m[k]||0)+v; }
+  STATE.schubladen.forEach(function(sc){
+    var ei=Mei[sc.EinsatzID]; if(!ei) return; var n=fmPl(sc);
+    add(c.cap.sch, sc.SchubladenID, n); add(c.cap.ei, ei.EinsatzID, n); add(c.cap.et, ei.EtageID, n);
+  });
   STATE.boxen.forEach(function(b){
     var sc=Msch[b.SchubladenID]; if(!sc) return; var ei=Mei[sc.EinsatzID]; if(!ei) return;
     var n=(Mcount[b.BoxID]||0)+(McountR[b.BoxID]||0);
-    c.sch[sc.SchubladenID]=(c.sch[sc.SchubladenID]||0)+n;
-    c.ei[ei.EinsatzID]=(c.ei[ei.EinsatzID]||0)+n;
-    c.et[ei.EtageID]=(c.et[ei.EtageID]||0)+n;
-    if(hl && hl.has(b.BoxID)){
-      c.hSch[sc.SchubladenID]=(c.hSch[sc.SchubladenID]||0)+1;
-      c.hEi[ei.EinsatzID]=(c.hEi[ei.EinsatzID]||0)+1;
-      c.hEt[ei.EtageID]=(c.hEt[ei.EtageID]||0)+1;
-    }
+    add(c.sch, sc.SchubladenID, n); add(c.ei, ei.EinsatzID, n); add(c.et, ei.EtageID, n);
+    add(c.nb.sch, sc.SchubladenID, 1); add(c.nb.ei, ei.EinsatzID, 1); add(c.nb.et, ei.EtageID, 1);
+    if(hl && hl.has(b.BoxID)){ add(c.hSch, sc.SchubladenID, 1); add(c.hEi, ei.EinsatzID, 1); add(c.hEt, ei.EtageID, 1); }
   });
   return c;
+}
+function fmFree(kind, id){ return Math.max(0, (FM_C.cap[kind][id]||0)-(FM_C.nb[kind][id]||0)); }
+/* Kennzahlen je Gerät für die Geräteleiste. */
+function fmDevStats(hl){
+  var m={}; function g(id){ return m[id]||(m[id]={cap:0,nb:0,n:0,hit:0}); }
+  STATE.schubladen.forEach(function(sc){ var ei=Mei[sc.EinsatzID], et=ei&&Met[ei.EtageID]; if(et) g(et.GeraetID).cap+=fmPl(sc); });
+  STATE.boxen.forEach(function(b){ var d=deviceOfBox(b.BoxID); if(!d) return; var s=g(d);
+    s.nb++; s.n+=(Mcount[b.BoxID]||0)+(McountR[b.BoxID]||0); if(hl && hl.has(b.BoxID)) s.hit++; });
+  return m;
 }
 /* Belegte Rasterplätze je Box (für die Punkte auf dem Deckel). */
 function fmPositions(){
@@ -6841,43 +6923,64 @@ function fmPrepHost(){
   document.getElementById('fridge').innerHTML=''; document.getElementById('insetDetail').innerHTML='';
   return host;
 }
+function fmDevsHtml(gId){
+  var st=fmDevStats(FM_HL), h='<div class="fm-devs" id="fm_devs">';
+  (STATE.geraete||[]).forEach(function(g){
+    var s=st[g.GeraetID]||{cap:0,nb:0,n:0,hit:0}, t=fmTemp(g), ty=String(g.Typ||'');
+    var tc=/-\s*80/.test(ty)?'t80':/-\s*20/.test(ty)?'t20':fmKind(g)==='fridge'?'t4':'';
+    var pct=s.cap?Math.round(100*s.nb/s.cap):0;
+    h+='<button type="button" class="fm-dev'+(String(g.GeraetID)===String(gId)?' sel':'')+'" data-fm="dev" data-id="'+esc(g.GeraetID)+'" title="'+
+       esc((g.Name||g.Kurz||'')+(g.Ort?' · '+g.Ort:'')+' · '+s.nb+' von '+s.cap+' Boxplätzen belegt · '+fmN(s.n,'Eintrag','Einträge'))+'">'+
+       '<span class="ic '+tc+'"></span><span class="tx"><b>'+esc(g.Kurz||g.Name||'')+'</b><small>'+esc(t||'–')+' · '+s.nb+'/'+s.cap+'</small>'+
+       '<i class="br"><i style="width:'+pct+'%"></i></i></span>'+(s.hit?'<em class="fm-badge">'+s.hit+'</em>':'')+'</button>';
+  });
+  return h+'</div>';
+}
+function fmDevsScroll(){
+  var ds=document.getElementById('fm_devs'), se=ds&&ds.querySelector('.sel');
+  if(se) ds.scrollLeft=Math.max(0, se.offsetLeft-ds.clientWidth/2+se.offsetWidth/2);
+}
 function fmBuild(gId, hl){
   var host=fmPrepHost();
-  var g=fmDev(gId), kind=fmKind(g), t80=/-\s*80/.test(g.Typ||''), ctl=(kind==='freezer');
+  var g=fmDev(gId), kind=fmKind(g), t80=/-\s*80/.test(g.Typ||''), ctl=(kind==='freezer'), rk=(kind==='fridge'?'Einsatz':'Rack');
   var ets=STATE.etagen.filter(function(e){ return String(e.GeraetID)===String(gId); }).sort(byNr);
   FM_HL=hl||new Set(); FM_C=fmCounts(FM_HL); FM_POS=fmPositions(); FM.g=gId;
-  if(!ets.length){ host.innerHTML='<div class="empty">Dieses Gerät hat noch keine Struktur. Lege sie im Tab „Verwalten“ an.</div>'; return false; }
+  var devs=fmDevsHtml(gId);
+  if(!ets.length){ host.innerHTML=devs+'<div class="empty">Dieses Gerät hat noch keine Struktur. Lege sie im Tab „Verwalten“ an.</div>'; fmDevsScroll(); return false; }
   var C=FM_C, total=0; ets.forEach(function(et){ total+=C.et[et.EtageID]||0; });
   var temp=fmTemp(g), name=g.Kurz||g.Name||'';
-  var h='<div class="fm-crumbs" id="fm_crumbs"></div><div class="fm-wrap"><div class="fm-stage" id="fm_stage" title="Seitlich ziehen zum Drehen">'+
-    '<div class="fm-cab k-'+kind+(t80?' t80':'')+(ctl?' has-ctl':'')+'" id="fm_cab" style="--dry:'+FM_DRY.cab+'deg">'+
+  var h=devs+'<div class="fm-crumbs" id="fm_crumbs"></div><div class="fm-wrap"><div class="fm-stage" id="fm_stage" title="Seitlich ziehen zum Drehen">'+
+    '<div class="fm-cab k-'+kind+(t80?' t80':'')+(ctl?' has-ctl':'')+(FM_FREE?' freemode':'')+'" id="fm_cab" style="--dry:'+FM_DRY.cab+'deg">'+
     '<div class="fm-face fm-o-top"></div><div class="fm-face fm-o-side"></div><div class="fm-body">';
   if(ctl) h+='<div class="fm-ctl"><b>'+esc(name)+'</b><span class="fm-leds"><i></i><i></i></span>'+(temp?'<span class="fm-lcd">'+esc(temp)+'</span>':'')+'</div>';
   h+='<div class="fm-open"><div class="fm-face fm-w-back"></div><div class="fm-face fm-w-l"></div><div class="fm-face fm-w-f"></div>';
   ets.forEach(function(et, ix){
     var eis=STATE.einsaetze.filter(function(e){ return e.EtageID===et.EtageID; }).sort(byNr);
-    var n=C.et[et.EtageID]||0, hit=C.hEt[et.EtageID]||0;
-    h+='<div class="fm-shelf'+(hit?' hit':'')+'" data-fm="et" data-id="'+esc(et.EtageID)+'" title="'+esc((et.Bezeichnung||('Etage '+et.Nr))+' · '+n+' Einträge')+'">'+
+    var n=C.et[et.EtageID]||0, hit=C.hEt[et.EtageID]||0, enm=et.Bezeichnung||('Etage '+et.Nr);
+    h+='<div class="fm-shelf'+(hit?' hit':'')+'" data-fm="et" data-id="'+esc(et.EtageID)+'"'+FM_BTN+' aria-label="'+esc(enm)+'" title="'+esc(enm+' · '+fmN(n,'Eintrag','Einträge'))+'">'+
        '<span class="fm-snum">'+esc(String(et.Nr||ix+1))+'</span><span class="fm-heat '+fmHeat(n,20)+'"></span>';
     if(!eis.length) h+='<span class="fm-emp">leer</span>';
     eis.forEach(function(ei){
-      var c=C.ei[ei.EinsatzID]||0, hi=C.hEi[ei.EinsatzID]||0, ns=Math.max(1, Math.min(8, fmSchs(ei.EinsatzID).length));
+      var c=C.ei[ei.EinsatzID]||0, hi=C.hEi[ei.EinsatzID]||0, fr=fmFree('ei', ei.EinsatzID), ns=Math.max(1, Math.min(8, fmSchs(ei.EinsatzID).length));
       var lv=''; for(var k=0;k<ns;k++) lv+='<i></i>';
-      h+='<div class="fm-rack'+(hi?' hit':'')+'" data-fm="ei" data-id="'+esc(ei.EinsatzID)+'" title="'+esc((ei.Bezeichnung||('Einsatz '+ei.Nr))+' · '+c+' Einträge')+'">'+
+      var inm=ei.Bezeichnung||(rk+' '+ei.Nr);
+      h+='<div class="fm-rack'+(hi&&!FM_FREE?' hit':'')+(FM_FREE&&!fr?' full':'')+'" data-fm="ei" data-id="'+esc(ei.EinsatzID)+'"'+FM_BTN+' aria-label="'+esc(enm+', '+inm)+'" '+
+         'title="'+esc(inm+' · '+fmN(c,'Eintrag','Einträge')+' · '+fmN(fr,'freier Boxplatz','freie Boxplätze'))+'">'+
          '<div class="fm-face fm-rt"></div><div class="fm-face fm-rs"></div>'+
          '<div class="fm-rf"><span class="fm-rled '+fmHeat(c,8)+'"></span>'+lv+'<span class="fm-rnum">'+esc(String(ei.Nr||''))+'</span></div>'+
-         (hi?'<i class="fm-badge">'+hi+'</i>':'')+'</div>';
+         (FM_FREE?(fr?'<i class="fm-badge free">'+fr+'</i>':''):(hi?'<i class="fm-badge">'+hi+'</i>':''))+'</div>';
     });
     h+='<div class="fm-sp"></div></div>';
   });
   h+='</div><div class="fm-plinth"></div></div>';
   // Tür (außen: Typenschild, innen: Dichtung/Türfächer)
   var bins=kind==='fridge'?'<i style="top:18%"></i><i style="top:44%"></i><i style="top:70%"></i>':'';
-  h+='<div class="fm-door" data-fm="door" title="Tür öffnen/schließen"><div class="fm-dout"><div class="fm-dplate"><b>'+esc(name)+'</b>'+
+  h+='<div class="fm-door" data-fm="door"'+FM_BTN+' aria-label="Tür öffnen oder schließen" title="Tür öffnen/schließen"><div class="fm-dout"><div class="fm-dplate"><b>'+esc(name)+'</b>'+
      '<span>'+esc(g.Name&&g.Name!==name?g.Name:'')+'</span>'+(!ctl&&temp?'<span class="fm-lcd">'+esc(temp)+'</span>':'')+
-     '<span>'+total+' Einträge</span></div><div class="fm-hdl"></div></div><div class="fm-din">'+bins+'</div><div class="fm-dedge"></div></div>';
+     '<span>'+fmN(total,'Eintrag','Einträge')+'</span></div><div class="fm-hdl"></div></div><div class="fm-din">'+bins+'</div><div class="fm-dedge"></div></div>';
   h+='</div></div><div class="fm-panel" id="fm_panel"></div></div>';
   host.innerHTML=h; host.dataset.pei='';
+  fmDevsScroll();
   fmDragInit(document.getElementById('fm_stage'), function(){ return document.getElementById('fm_cab'); }, 'cab');
   return true;
 }
@@ -6886,13 +6989,13 @@ function fmBuild(gId, hl){
 var FM_DRAGGED=0;
 function fmDragInit(stage, getEl, key){
   if(!stage) return;
-  var sx=0, base=0, on=false, moved=false;
+  var sx=0, base=0, on=false, moved=false, hi=(key==='cab'?14:30);
   stage.addEventListener('pointerdown', function(ev){ if(ev.button!==0) return; on=true; moved=false; sx=ev.clientX; base=FM_DRY[key]||0; });
   stage.addEventListener('pointermove', function(ev){
     if(!on) return; var dx=ev.clientX-sx;
     if(!moved && Math.abs(dx)<6) return;
     if(!moved){ moved=true; stage.classList.add('drag'); try{ stage.setPointerCapture(ev.pointerId); }catch(_){} }
-    FM_DRY[key]=Math.max(-32, Math.min(30, base+dx*0.25));
+    FM_DRY[key]=Math.max(-32, Math.min(hi, base+dx*0.25));
     var el=getEl(); if(el) el.style.setProperty('--dry', FM_DRY[key]+'deg');
   });
   function end(){ if(!on) return; on=false; stage.classList.remove('drag'); if(moved) FM_DRAGGED=Date.now(); }
@@ -6924,47 +7027,81 @@ function fmHitsHtml(){
   return h+'</div>';
 }
 function fmScaleHtml(){
-  return '<div class="fm-scale">Belegung: <span class="fh0"></span>leer <span class="fh1"></span>wenig <span class="fh2"></span>mittel <span class="fh3"></span>voll</div>';
+  return '<div class="fm-scale">Einträge: <span class="fh0"></span>keine <span class="fh1"></span>wenige <span class="fh2"></span>einige <span class="fh3"></span>viele</div>';
+}
+/* Eine Zeile der Übersicht (Fach oder Rack): Nummer, Name, Balken belegte Boxplätze, Zahlen. */
+function fmRowHtml(kind, id, nr, name){
+  var cap=FM_C.cap[kind][id]||0, nb=FM_C.nb[kind][id]||0, n=FM_C[kind][id]||0, hit=(kind==='et'?FM_C.hEt:FM_C.hEi)[id]||0, fr=Math.max(0,cap-nb);
+  return '<div class="fm-row'+(hit?' hit':'')+'" data-fm="'+kind+'" data-id="'+esc(id)+'"'+FM_BTN+'><span class="nr">'+esc(String(nr==null?'':nr))+'</span>'+
+    '<span class="nm">'+esc(name)+'</span><span class="bar" title="'+nb+' von '+cap+' Boxplätzen belegt"><i style="width:'+(cap?Math.round(100*nb/cap):0)+'%"></i></span>'+
+    '<span class="mt">'+(FM_FREE?'<u>'+fr+' frei</u>':nb+'/'+cap+' Boxen')+' · '+fmN(n,'Eintrag','Einträge')+(hit?' · <b>'+fmN(hit,'Treffer','Treffer')+'</b>':'')+'</span></div>';
+}
+function fmOverviewHtml(){
+  var g=fmDev(FM.g), fridge=fmKind(g)==='fridge', rk=fridge?'Einsatz':'Rack', C=FM_C, h='<div class="fm-ov">';
+  if(!FM.et || !Met[FM.et]){
+    var ets=STATE.etagen.filter(function(e){ return String(e.GeraetID)===String(FM.g); }).sort(byNr), cap=0, nb=0, n=0;
+    ets.forEach(function(et){ cap+=C.cap.et[et.EtageID]||0; nb+=C.nb.et[et.EtageID]||0; n+=C.et[et.EtageID]||0; });
+    var nm=g.Kurz||g.Name||'';
+    h+='<div class="hd"><b>'+esc(nm)+'</b> <span>'+esc([g.Name&&g.Name!==nm?g.Name:'', g.Typ, g.Ort].filter(Boolean).join(' · '))+'</span></div>'+
+       '<div class="fm-kpi"><span><b>'+nb+'</b>'+(nb===1?'Box':'Boxen')+'</span><span><b>'+n+'</b>'+(n===1?'Eintrag':'Einträge')+'</span>'+
+       '<span><b>'+Math.max(0,cap-nb)+'</b>freie Boxplätze</span></div>';
+    ets.forEach(function(et, ix){ h+=fmRowHtml('et', et.EtageID, et.Nr||ix+1, et.Bezeichnung||('Etage '+et.Nr)); });
+    h+='<div class="fm-tip">'+(!FM.open?'<b>Tür antippen</b> zum Öffnen – oder gleich ein ':'Ein ')+'<b>Fach</b> im Modell oder in dieser Liste antippen. Ansicht seitlich ziehen zum Drehen.</div>';
+  } else {
+    var et=Met[FM.et], eis=STATE.einsaetze.filter(function(e){ return e.EtageID===et.EtageID; }).sort(byNr);
+    h+='<div class="hd"><b>'+esc(et.Bezeichnung||('Etage '+et.Nr))+'</b> <span class="code">'+esc(et.label||'')+'</span></div>';
+    if(!eis.length) h+='<div class="mut" style="font-size:12.5px">Dieses Fach ist leer.</div>';
+    eis.forEach(function(ei){ h+=fmRowHtml('ei', ei.EinsatzID, ei.Nr, ei.Bezeichnung||(rk+' '+ei.Nr)); });
+    h+='<div class="fm-tip"><b>'+rk+' antippen</b> – '+(fridge?'er':'es')+' fährt aus dem Gerät und zeigt '+(fridge?'seine Boxen':'seine Schubladen und Boxen')+'.</div>';
+  }
+  return h+fmScaleHtml()+'</div>';
 }
 function fmPanel(instant){
   var host=document.getElementById('fmodel'), p=document.getElementById('fm_panel'); if(!p) return;
-  var key=(FM.ei||(FM.open?(FM.et?'et':'o'):'c'))+'|'+(FM_HL?FM_HL.size:0);
+  var key=(FM.ei||('et:'+(FM.et||'')+(FM.open?'o':'c')))+'|'+(FM_HL?FM_HL.size:0)+'|'+(FM_FREE?1:0);
   if(instant || host.dataset.pei!==key){
     host.dataset.pei=key;
-    var h=fmHitsHtml(), g=fmDev(FM.g), fridge=fmKind(g)==='fridge', rk=fridge?'Einsatz':'Rack';
-    if(!FM.ei){
-      h+='<div class="fm-hint">'+(!FM.open?'<b>Tür antippen</b> zum Öffnen.':!FM.et?'<b>Fach antippen</b>, dann ein '+rk+' wählen.':
-          '<b>'+rk+' antippen</b> – es fährt aus dem Gerät, daneben erscheint es groß mit seinen '+(fridge?'Ebenen':'Schubladen')+'.')+
-         '<br>Die farbige Leiste oben am '+rk+' zeigt die Belegung, eine Zahl die Treffer der Suche.<br>Ansicht seitlich ziehen zum Drehen.'+fmScaleHtml()+'</div>';
+    var h=fmHitsHtml(), g=fmDev(FM.g), fridge=fmKind(g)==='fridge';
+    if(!FM.ei || !Mei[FM.ei]){
+      h+=fmOverviewHtml();
     } else {
-      var schs=fmSchs(FM.ei), n=schs.length||1;
+      var schs=fmSchs(FM.ei), n=schs.length||1, solo=(fridge && schs.length===1), ei=Mei[FM.ei];
       var pw=Math.max(260, p.clientWidth||320), tw=Math.round(Math.max(150, Math.min(210, pw*0.46))), td=Math.round(tw*0.92);
       var dh=Math.round(Math.max(40, Math.min(74, 320/n)));
-      h+='<div class="fm-tw-stage" id="fm_twst" style="--twpt:'+Math.round(td*0.62)+'px;--twpb:'+Math.round(td*0.66)+'px" title="Seitlich ziehen zum Drehen"><div class="fm-tower k-'+(fridge?'fridge':'freezer')+'" id="fm_tw" '+
-         'style="width:'+tw+'px;--td:'+td+'px;--dh:'+dh+'px;--dry:'+FM_DRY.tw+'deg"><div class="fm-face fm-tw-top"></div><div class="fm-face fm-tw-side"></div>';
-      schs.forEach(function(sc){
-        var here={}; STATE.boxen.filter(function(b){ return b.SchubladenID===sc.SchubladenID; }).forEach(function(b){ here[b.Platz]=b; });
-        var npl=sc.plaetze||STATE.defaultPlaetze||5, nb=Object.keys(here).length, cnt=FM_C.sch[sc.SchubladenID]||0, hi=FM_C.hSch[sc.SchubladenID]||0;
-        var cols=Math.max(1, Math.min(9, Math.round(Math.sqrt(npl*tw/td)))), rows=Math.ceil(npl/cols);
+      // Raster der Boxplätze je Schublade vorab berechnen (Solo-Wanne richtet ihre Höhe danach)
+      var geo=schs.map(function(sc){
+        var npl=fmPl(sc), cols=Math.max(1, Math.min(9, Math.round(Math.sqrt(npl*tw/td)))), rows=Math.ceil(npl/cols);
         var cell=Math.min((tw-8-14-(cols-1)*6)/cols, (td-8-14-(rows-1)*6)/rows);
-        var bh=Math.round(Math.max(6, Math.min(dh*0.55, cell*0.55, 30)));
-        h+='<div class="fm-dr" data-sch="'+esc(sc.SchubladenID)+'"><div class="fm-face fm-dr-side"></div>'+
-           '<div class="fm-dr-floor" style="grid-template-columns:repeat('+cols+',1fr);grid-template-rows:repeat('+rows+',1fr);--bh:'+bh+'px">';
-        for(var pz=1; pz<=npl; pz++){
+        return { npl:npl, cols:cols, rows:rows, cell:cell, bh:Math.round(Math.max(6, Math.min(solo?30:dh*0.55, cell*0.55, 30))) };
+      });
+      if(solo) dh=geo[0].bh+18;
+      var pt=solo?Math.round(td*0.62+geo[0].bh):Math.round(td*0.72), pb=solo?Math.round(td*0.3):Math.round(td*0.8), pl=solo?10:Math.round(td*0.42);
+      h+='<div class="fm-tw-stage" id="fm_twst" style="--twpt:'+pt+'px;--twpb:'+pb+'px;--twpl:'+pl+'px" title="Seitlich ziehen zum Drehen">'+
+         '<div class="fm-tower k-'+(fridge?'fridge':'freezer')+(solo?' solo':'')+(FM_FREE?' freemode':'')+'" id="fm_tw" '+
+         'style="width:'+tw+'px;--td:'+td+'px;--dh:'+dh+'px;--dry:'+FM_DRY.tw+'deg">'+(solo?'':'<div class="fm-face fm-tw-top"></div><div class="fm-face fm-tw-side"></div>');
+      schs.forEach(function(sc, si){
+        var q=geo[si], here={}; STATE.boxen.filter(function(b){ return b.SchubladenID===sc.SchubladenID; }).forEach(function(b){ here[b.Platz]=b; });
+        var nb=Object.keys(here).length, cnt=FM_C.sch[sc.SchubladenID]||0, hi=FM_C.hSch[sc.SchubladenID]||0, fr=Math.max(0, q.npl-nb);
+        var snm=solo?(ei.Bezeichnung||('Einsatz '+ei.Nr)):(sc.Bezeichnung||('Schublade '+sc.Nr));
+        h+='<div class="fm-slot"><div class="fm-dr" data-sch="'+esc(sc.SchubladenID)+'" style="--bh:'+q.bh+'px;--wh:'+Math.min(dh-4, q.bh+7)+'px">'+
+           '<div class="fm-dr-floor" style="grid-template-columns:repeat('+q.cols+',1fr);grid-template-rows:repeat('+q.rows+',1fr)">';
+        for(var pz=1; pz<=q.npl; pz++){
           var b=here[pz];
           if(b){ var c=(Mcount[b.BoxID]||0)+(McountR[b.BoxID]||0), lid=fmLid(b), svg=fmLidSvg(b.BoxID);
-            h+='<div class="fm-bx'+(FM_HL.has(b.BoxID)?' hl':'')+'" data-fm="box" data-id="'+esc(b.BoxID)+'" style="--lid:'+lid+'" title="'+esc((b.label||b.ortscode)+' · '+c+' Einträge'+(b.Verantwortlich?' · '+b.Verantwortlich:''))+'">'+
-               '<div class="fm-bx-lid"'+(svg?' style="background-image:'+svg.replace(/"/g,'&quot;')+'"':'')+'><span>B'+esc(String(b.Platz))+'</span></div>'+
-               '<div class="fm-bx-fr">B'+esc(String(b.Platz))+(cell>34?'<em>'+c+'</em>':'')+'</div><div class="fm-bx-rs"></div></div>';
+            h+='<div class="fm-bx'+(FM_HL.has(b.BoxID)?' hl':'')+'" data-fm="box" data-id="'+esc(b.BoxID)+'" style="--lid:'+lid+'" title="'+
+               esc((b.label||b.ortscode)+' · '+fmN(c,'Eintrag','Einträge')+(b.Verantwortlich?' · '+b.Verantwortlich:''))+'">'+
+               '<div class="fm-bx-lid"'+(svg?' style="background-image:'+svg.replace(/"/g,'&quot;')+'"':'')+'><span>B'+esc(String(b.Platz))+'</span>'+(c&&q.cell>30?'<em>'+c+'</em>':'')+'</div>'+
+               '<div class="fm-bx-fr"></div><div class="fm-bx-rs"></div></div>';
           } else {
-            h+='<div class="fm-bx empty" data-fm="free" data-sch="'+esc(sc.SchubladenID)+'" data-pz="'+pz+'" title="Platz '+pz+' frei – Box anlegen">+</div>';
+            h+='<div class="fm-bx free" data-fm="free" data-sch="'+esc(sc.SchubladenID)+'" data-pz="'+pz+'" title="Platz '+pz+' frei – Box anlegen">+</div>';
           }
         }
-        h+='</div><div class="fm-dr-front" data-fm="sch" data-id="'+esc(sc.SchubladenID)+'"><span class="ld '+fmHeat(cnt,4)+'"></span>'+
-           '<span class="lb">'+esc(sc.Bezeichnung||('Schublade '+sc.Nr))+'<small>'+nb+'/'+npl+' Boxen · '+cnt+' Einträge</small></span>'+
-           (hi?'<span class="ht">'+hi+'</span>':'')+'<span class="hd"></span></div></div>';
+        h+='</div><div class="fm-face fm-dr-wl"></div><div class="fm-face fm-dr-wb"></div><div class="fm-face fm-dr-wr"></div>'+
+           '<div class="fm-dr-front" data-fm="sch" data-id="'+esc(sc.SchubladenID)+'"'+(solo?'':FM_BTN)+' aria-label="'+esc(snm)+'"><span class="ld '+fmHeat(cnt,4)+'"></span>'+
+           '<span class="lb">'+esc(snm)+'<small>'+nb+'/'+q.npl+' Boxen · '+fmN(cnt,'Eintrag','Einträge')+'</small></span>'+
+           (FM_FREE?(fr?'<span class="ht free">'+fr+' frei</span>':''):(hi?'<span class="ht">'+hi+'</span>':''))+'<span class="hd"></span></div></div></div>';
       });
-      if(!schs.length) h+='<div class="fm-dr"><div class="fm-dr-front">Keine Schubladen</div></div>';
+      if(!schs.length) h+='<div class="fm-slot"><div class="fm-dr"><div class="fm-dr-front">Keine Schubladen</div></div></div>';
       h+='</div></div><div class="fm-info" id="fm_info"></div>';
     }
     p.innerHTML=h;
@@ -6979,25 +7116,26 @@ function fmPanel(instant){
 function fmInfo(){
   var el=document.getElementById('fm_info'); if(!el) return;
   var ei=Mei[FM.ei]; if(!ei){ el.innerHTML=''; return; }
-  var fridge=fmKind(fmDev(FM.g))==='fridge';
+  var fridge=fmKind(fmDev(FM.g))==='fridge', n=FM_C.ei[FM.ei]||0;
   var h='<div class="hd"><span><b>'+esc(ei.Bezeichnung||('Einsatz '+ei.Nr))+'</b> <span class="code">'+esc(ei.label||'')+'</span></span>'+
-        '<span class="mut">'+(FM_C.ei[FM.ei]||0)+' Einträge</span></div>';
+        '<span class="mut">'+fmN(n,'Eintrag','Einträge')+' · '+fmN(fmFree('ei',FM.ei),'freier Boxplatz','freie Boxplätze')+'</span></div>';
   var sc=FM.sch?Msch[FM.sch]:null;
   if(!sc){ h+='<div class="mut" style="font-size:12px">'+(fridge?'Ebene':'Schublade')+' antippen – sie fährt heraus und zeigt die Boxen.</div>'; el.innerHTML=h+fmScaleHtml(); return; }
   var here={}, people={}; STATE.boxen.filter(function(b){ return b.SchubladenID===sc.SchubladenID; }).forEach(function(b){ here[b.Platz]=b; });
-  var npl=sc.plaetze||STATE.defaultPlaetze||5;
-  h+='<div class="mut" style="font-size:11.5px;margin-bottom:5px">'+esc(sc.Bezeichnung||('Schublade '+sc.Nr))+' · Platz antippen</div><div class="fm-chips">';
+  var npl=fmPl(sc);
+  if(fmSchs(FM.ei).length>1) h+='<div class="mut" style="font-size:11.5px;margin-bottom:5px">'+esc(sc.Bezeichnung||('Schublade '+sc.Nr))+'</div>';
+  h+='<div class="fm-chips">';
   for(var pz=1; pz<=npl; pz++){
     var b=here[pz];
     if(b){ var c=(Mcount[b.BoxID]||0)+(McountR[b.BoxID]||0), lid=fmLid(b), v=String(b.Verantwortlich||'').split(/[,;]/)[0].trim(); if(v) people[v]=lid;
-      h+='<div class="fm-chip'+(String(FM.box)===String(b.BoxID)?' sel':'')+'" data-fm="box" data-id="'+esc(b.BoxID)+'"><i style="background:'+lid+'"></i>'+
+      h+='<div class="fm-chip'+(String(FM.box)===String(b.BoxID)?' sel':'')+'" data-fm="box" data-id="'+esc(b.BoxID)+'"'+FM_BTN+'><i style="background:'+lid+'"></i>'+
          '<span><b>B'+esc(String(b.Platz))+'</b> '+esc(b.Bezeichnung||'')+' <span class="mut">('+c+')</span></span></div>';
-    } else h+='<div class="fm-chip free" data-fm="free" data-sch="'+esc(sc.SchubladenID)+'" data-pz="'+pz+'">P'+pz+' + Box</div>';
+    } else h+='<div class="fm-chip free" data-fm="free" data-sch="'+esc(sc.SchubladenID)+'" data-pz="'+pz+'"'+FM_BTN+' title="Platz '+pz+' frei – Box anlegen">P'+pz+' + Box</div>';
   }
   h+='</div>';
   var ks=Object.keys(people).sort();
   h+='<div class="fm-legend">'+(ks.length?'Deckelfarbe: '+ks.map(function(k){ return '<span><i style="background:'+people[k]+'"></i>'+esc(k)+'</span>'; }).join(''):'')+
-     '<span><i style="background:#0f766e;border-radius:50%"></i>belegter Rasterplatz</span></div>';
+     '<span><i style="background:#0f766e;border-radius:50%"></i>belegter Rasterplatz</span><span>Zahl = Einträge</span></div>';
   el.innerHTML=h;
 }
 function fmCrumbs(){
@@ -7008,9 +7146,10 @@ function fmCrumbs(){
   if(FM.ei && Mei[FM.ei]) parts.push(['ei', Mei[FM.ei].Bezeichnung||('Einsatz '+Mei[FM.ei].Nr)]);
   if(FM.sch && Msch[FM.sch] && fmSchs(FM.ei).length>1) parts.push(['sch', Msch[FM.sch].Bezeichnung||('Schublade '+Msch[FM.sch].Nr)]);
   if(FM.box && Mbox[FM.box]) parts.push(['box', 'Box B'+Mbox[FM.box].Platz+(Mbox[FM.box].Bezeichnung?' · '+Mbox[FM.box].Bezeichnung:'')]);
-  var h=(FM.open?'<button class="q" data-fm="back">← zurück</button> ':'');
+  var h=(FM.open?'<button class="q" data-fm="back" title="Eine Ebene zurück (Esc)">← zurück</button> ':'');
   h+=parts.map(function(p,i){ return i===parts.length-1?'<b>'+esc(p[1])+'</b>':'<a data-fm="crumb" data-lvl="'+p[0]+'">'+esc(p[1])+'</a>'; }).join(' <span class="sep">›</span> ');
   if(FM.box) h+=' <button class="q" data-fm="map">🗺 Raster</button>';
+  h+='<button class="q fm-frb'+(FM_FREE?' active':'')+'" data-fm="freemode" title="Zeigt je Rack und Schublade, wie viele Boxplätze frei sind">＋ Freie Plätze</button>';
   el.innerHTML=h;
 }
 
@@ -7046,7 +7185,7 @@ document.addEventListener('click', function(ev){
   if(k==='door'){ FM.open=!FM.open; if(!FM.open){ FM.et=FM.ei=FM.sch=FM.box=null; } fmApply(); }
   else if(k==='et'){ FM.open=true; if(FM.et!==id){ FM.et=id; FM.ei=FM.sch=FM.box=null; } fmApply(); }
   else if(k==='ei'){ if(FM.ei===id){ fmScrollPanel(); return; } fmRack(id); }
-  else if(k==='sch'){ FM.sch=(FM.sch===id && fmSchs(FM.ei).length>1)?null:id; FM.box=null; fmApply(); }
+  else if(k==='sch'){ if(fmSchs(FM.ei).length<2) return; FM.sch=(FM.sch===id)?null:id; FM.box=null; fmApply(); }
   else if(k==='box'){ FM.box=(FM.box===id?null:id); FM.pos=null; fmApply();
     if(FM.box){ var bd=document.getElementById('boxdetail'); if(bd && window.innerWidth<760) setTimeout(function(){ bd.scrollIntoView({behavior:FM_RM?'auto':'smooth',block:'nearest'}); }, 80); } }
   else if(k==='free'){ prefillBox(el.dataset.sch, parseInt(el.dataset.pz,10)); }
@@ -7054,6 +7193,24 @@ document.addEventListener('click', function(ev){
   else if(k==='back'){ fmBack(); }
   else if(k==='hit'){ fmGoBox(id, {}); }
   else if(k==='map'){ fmOpenMap(FM.box, FM.pos); }
+  else if(k==='dev'){ var sel=document.getElementById('plan_dev'); if(sel) sel.value=id; fmRender(id, PLAN_HL, null); }
+  else if(k==='freemode'){ FM_FREE=!FM_FREE; if(fmBuild(FM.g, FM_HL)) fmApply(true); }
+});
+/* Liste rechts ↔ Modell: Zeile unter der Maus hebt das zugehörige Fach bzw. Rack hervor. */
+function fmHover(ev, on){
+  var row=ev.target && ev.target.closest && ev.target.closest('.fm-row[data-id]'); if(!row) return;
+  var cab=document.getElementById('fm_cab'); if(!cab) return;
+  var all=cab.querySelectorAll('[data-fm="'+row.dataset.fm+'"]');
+  for(var i=0;i<all.length;i++) if(all[i].dataset.id===row.dataset.id) all[i].classList.toggle('hov', on);
+}
+document.addEventListener('mouseover', function(ev){ fmHover(ev, true); });
+document.addEventListener('mouseout', function(ev){ fmHover(ev, false); });
+/* Tastatur: Enter/Leertaste bedient die fokussierte Ebene, Esc geht eine Ebene zurück. */
+document.addEventListener('keydown', function(ev){
+  var host=document.getElementById('fmodel'); if(!host || !host.offsetParent) return;
+  var t=ev.target;
+  if((ev.key==='Enter' || ev.key===' ') && t && host.contains(t) && t.matches && t.matches('[data-fm][tabindex]')){ ev.preventDefault(); t.click(); return; }
+  if(ev.key==='Escape' && FM.open && !(typeof modalOpen==='function' && modalOpen()) && !/^(INPUT|TEXTAREA|SELECT)$/.test((t&&t.tagName)||'')){ FM_RUN++; fmBack(); }
 });
 
 /* Kette bis zur Box abspielen: Tür → Fach → Rack → Schublade → Box (opt.pos: Feld in der Rasterkarte). */
@@ -7111,6 +7268,7 @@ function zeigeImModell(id){
   try{ localStorage.setItem('planMode','modell'); }catch(_){}
   document.getElementById('plan_q').value='';
   PLAN_HL=new Set([boxId]);
+  FM_FREE=false;   // „Wo liegt es?“ zeigt Treffer, nicht freie Plätze
   fmModeButtons();
   // Gleiches Gerät schon offen: neu aufbauen (alte Such-Markierungen weg), Zustand bleibt, Fahrt startet von dort.
   if(String(FM.g)===String((fmPath(boxId)||{}).g) && document.getElementById('fm_cab')){ if(fmBuild(FM.g, PLAN_HL)) fmApply(true); }
