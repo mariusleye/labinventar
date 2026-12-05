@@ -10,4 +10,4 @@ Auf dem Handy: Seite öffnen → „Zum Startbildschirm hinzufügen“
 (iPhone: Teilen → „Zum Home-Bildschirm“).
 
 Diese Dateien werden automatisch erzeugt (`_buildpages.js` im Projekt
-`laborinventar`). Version v83.
+`laborinventar`). Version v84.
