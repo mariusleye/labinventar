@@ -1390,7 +1390,7 @@ function dataReady(){ return !!(STATE && STATE.inventar && STATE.einsaetze); }
 var PLAN_EI=null, PLAN_HL=new Set(), PICKERS={}, SERIE=[];
 var SEL=new Set(), SEARCH_LIMIT=300, ARCHIV=null, INV_BOX=null;
 var DEEPLINK=(new URLSearchParams(location.search).get('box')||'');
-var APP_VERSION='v81';
+var APP_VERSION='v82';
 var Mreag={}, McountR={}, Mdef={};
 var REAG_TYPE=null, REAG_DEF=null, REAG_ROWS=null, REAG_FORM_DEF=null, REAG_FORM_TYPE=null;
 var REAG_LINK=null, TYPE_FIELDS=[], RSEL=new Set();
@@ -1475,7 +1475,9 @@ function apiCall(name, args, s, f, u){
   // und derselbe Vorgang danach aus der Warteschlange erneut kommt.
   var rid=once ? outboxId() : '';
   if(once) INFLIGHT[fp]=1;
-  transport(name, args, function(r){ if(once) delete INFLIGHT[fp]; netSetOffline(false); if(s) s(r, u); }, function(e){
+  transport(name, args, function(r){ if(once) delete INFLIGHT[fp]; netSetOffline(false);
+    if(typeof REAG_WRITE_FNS!=='undefined' && REAG_WRITE_FNS.indexOf(name)>=0) reagChanged();
+    if(s) s(r, u); }, function(e){
     if(once) delete INFLIGHT[fp];
     var m=(e&&e.message)||String(e);
     if(e && e.offline){
@@ -1921,8 +1923,46 @@ document.addEventListener('visibilitychange', function(){
   if(document.visibilityState!=='visible' || !dataReady()) return;
   if(Date.now()-LAST_SYNC < 15000) return;
   LAST_SYNC=Date.now();
-  load(function(){ rerenderCurrent(); }, true);
+  stateSyncTick();
 });
+/* ---- Aktualität: Datenversion abgleichen ----
+   Alle 30 s (nur sichtbarer Tab, online, angemeldet) fragt der Browser die Datenversion
+   des Servers ab (ein Wert, sehr leicht). Nur wenn sie sich geändert hat – jemand
+   anderes hat gespeichert –, werden Daten nachgeladen und die Ansicht neu gezeichnet.
+   Offene Fenster und das Anlegen-Formular werden dabei nicht angetastet. */
+var STATE_POLL_MS=30000, RERENDER_PENDING=false;
+function modalOpen(){ return !!document.querySelector('.ov.open'); }
+function safeRerender(){
+  var act=document.querySelector('.tab.active'), v=act?act.dataset.v:'';
+  if(modalOpen() || (MODE!=='home' && v==='hinzu')){ RERENDER_PENDING=true; return; }
+  RERENDER_PENDING=false; rerenderCurrent();
+}
+function stateSyncTick(){
+  if(RERENDER_PENDING && !modalOpen()) safeRerender();
+  if(document.visibilityState!=='visible' || !dataReady() || !(AUTH && AUTH.token) || NET.offline || BUSY>0) return;
+  RUN().withSuccessHandler(function(r){
+    if(!r || !STATE || r.v==null) return;
+    if(String(r.v)===String(STATE.ver||'')) return;
+    syncFromServer();
+  }).withFailureHandler(function(){}).getStateVersion();
+}
+function syncFromServer(){
+  LAST_SYNC=Date.now();
+  var hadReag=REAG_LOADED;
+  load(function(){
+    safeRerender();
+    if(hadReag){ REAG_LOADED=false; loadReagenzien(function(){ safeRerender(); }); }
+  }, true);
+}
+setInterval(stateSyncTick, STATE_POLL_MS);
+/* Eigene Reagenz-Änderungen: Lightliste (Suche, Box-Zähler, Etiketten) gleich mitladen. */
+var REAG_WRITE_FNS=['addReagenz','updateReagenz','deleteReagenz','moveReagenz','bulkMoveReagenzien','bulkSetReagenzStatus',
+  'setReagenzStatus','withdrawReagenz','discardReagenz','setVirusTiter','setPrimerEfficiency','importReagenzienSeed','withdrawVirusForVersuch'];
+var REAG_RELOAD_T=null;
+function reagChanged(){
+  if(REAG_RELOAD_T) clearTimeout(REAG_RELOAD_T);
+  REAG_RELOAD_T=setTimeout(function(){ REAG_RELOAD_T=null; if(NET.offline) return; REAG_LOADED=false; loadReagenzien(); }, 600);
+}
 function renderHome(){
   if(STATE) renderDash();
   var hh=document.getElementById('homeheadTxt');
@@ -2179,7 +2219,7 @@ function cacheStateLoad(maxDays){
     var raw=localStorage.getItem('labStateCache'); if(!raw) return null;
     var o=JSON.parse(raw);
     if(!o || o.v!==APP_VERSION) return null;          // anderes Modell/Version → verwerfen
-    if(Date.now()-(o.t||0) > (maxDays||7)*864e5) return null;   // zu alt → verwerfen (offline: 30 Tage)
+    if(Date.now()-(o.t||0) > (maxDays||1)*864e5) return null;   // zu alt → verwerfen (Sofort-Bild 1 Tag, offline 30 Tage)
     STATE_AT=o.t||0;
     return o.s||null;
   }catch(e){ return null; }
@@ -6192,8 +6232,12 @@ function chartDownloadPng(hostId,name){ var svg=chartSvgEl_(hostId); if(!svg){ t
 
 /* ================= Protokollierung: Client-Fehler & Problem melden ================= */
 var ERR_LOG=[], ERR_LAST=0, ERR_LASTMSG='';
+/* Fehler aus Browser-Erweiterungen (Zotero, Passwortmanager …) sind nicht unsere – nicht protokollieren. */
+var EXT_ERR_RE=/(chrome|moz|safari|ms-browser)-extension:\/\/|zotero|webkit-masked-url|__gCrWeb|translate\.googleapis/i;
+function isExtErr(o){ return EXT_ERR_RE.test(String(o.source||'')+' '+String(o.stack||'')+' '+String(o.message||'')); }
 function logClientErr(o){
   try{
+    if(isExtErr(o)) return;
     o.user=CURRENT_USER||''; o.view=(typeof MODE!=='undefined'?MODE:'');
     ERR_LOG.push({message:o.message, ts:new Date().toISOString()}); if(ERR_LOG.length>10) ERR_LOG.shift();
     var now=Date.now(); if(o.message===ERR_LASTMSG && now-ERR_LAST<10000) return; if(now-ERR_LAST<2000) return;
