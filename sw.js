@@ -1,7 +1,7 @@
 /* Service Worker der Eden/Frey-LabApp – erzeugt von _buildpages.js, nicht von Hand ändern.
    Hält die Oberfläche für den Offline-Start vor. Daten kommen nie aus diesem Cache:
    Aufrufe an den Server (script.google.com) laufen am Service Worker vorbei. */
-const CACHE = "labapp-v80-c679a19c47";
+const CACHE = "labapp-v81-c1101b687c";
 const PRECACHE = ["./","index.html","manifest.webmanifest","vendor/qrcode.js","vendor/jsQR.js","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","icons/apple-touch-icon.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
