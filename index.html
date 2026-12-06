@@ -1393,7 +1393,7 @@ function dataReady(){ return !!(STATE && STATE.inventar && STATE.einsaetze); }
 var PLAN_EI=null, PLAN_HL=new Set(), PICKERS={}, SERIE=[];
 var SEL=new Set(), SEARCH_LIMIT=300, ARCHIV=null, INV_BOX=null;
 var DEEPLINK=(new URLSearchParams(location.search).get('box')||'');
-var APP_VERSION='v85';
+var APP_VERSION='v86';
 var Mreag={}, McountR={}, Mdef={};
 var REAG_TYPE=null, REAG_DEF=null, REAG_ROWS=null, REAG_FORM_DEF=null, REAG_FORM_TYPE=null;
 var REAG_LINK=null, TYPE_FIELDS=[], RSEL=new Set();
@@ -6725,8 +6725,8 @@ var FM_BTN=' role="button" tabindex="0"';
   /* ---------- Rack-Turm ---------- */
   '.fm-tw-stage{position:relative;perspective:1300px;perspective-origin:30% -30%;display:flex;justify-content:center;',
   '  padding:var(--twpt,70px) 30px var(--twpb,26px) var(--twpl,10px);touch-action:pan-y;user-select:none;cursor:grab}',
-  '.fm-tower{position:relative;transform-style:preserve-3d;transform:rotateX(-34deg) rotateY(calc(-30deg + var(--dry,0deg)));animation:fmTwIn .7s cubic-bezier(.3,.7,.2,1)}',
-  '@keyframes fmTwIn{0%{transform:rotateX(-34deg) rotateY(calc(-30deg + var(--dry,0deg))) translate3d(-90px,0,-320px)}100%{transform:rotateX(-34deg) rotateY(calc(-30deg + var(--dry,0deg)))}}',
+  '.fm-tower{position:relative;transform-style:preserve-3d;transform:rotateX(-34deg) rotateY(calc(var(--yaw,-30deg) + var(--dry,0deg)));animation:fmTwIn .7s cubic-bezier(.3,.7,.2,1)}',
+  '@keyframes fmTwIn{0%{transform:rotateX(-34deg) rotateY(calc(var(--yaw,-30deg) + var(--dry,0deg))) translate3d(-90px,0,-320px)}100%{transform:rotateX(-34deg) rotateY(calc(var(--yaw,-30deg) + var(--dry,0deg)))}}',
   '.fm-tower::after{content:"";position:absolute;left:-30%;right:-30%;top:100%;height:calc(var(--td) * 2.3);transform-origin:top;pointer-events:none;',
   '  transform:translateZ(calc(var(--td) * 1.15)) rotateX(-90deg);background:radial-gradient(ellipse at 50% 60%,rgba(15,23,42,.28),rgba(15,23,42,0) 62%)}',
   '.fm-tower.solo::after{left:-14%;right:-14%;height:calc(var(--td) * 1.3);transform:translateZ(calc(var(--td) * .14)) rotateX(-90deg);',
@@ -6767,6 +6767,13 @@ var FM_BTN=' role="button" tabindex="0"';
   '.k-fridge .fm-dr-wl,.k-fridge .fm-dr-wr,.k-fridge .fm-dr-wb{background:rgba(203,225,240,.5);box-shadow:inset 0 0 0 1.5px rgba(100,130,160,.55)}',
   '.k-fridge .fm-dr-floor{background:linear-gradient(0deg,rgba(214,230,242,.95),rgba(240,247,252,.95))}',
   '.solo .fm-dr-front .hd,.solo .fm-dr-front small{display:none}',
+  /* Reihe hintereinander: schmale, tiefe Schublade */
+  '.row1 .fm-dr-front{padding:0 5px;gap:4px;font-size:11.5px}',
+  '.row1 .fm-dr-front .lb{font-weight:800}',
+  '.row1 .fm-dr-front .hd{width:16px;height:6px}',
+  '.row1 .fm-dr-front .ht{padding:1px 4px}',
+  '.fm-tower.row1::after{left:-130%;right:-130%}',
+  '.fm-tower.row1 .fm-dr-floor{padding:7px 7px;gap:6px}',
   '.solo .fm-dr-front{cursor:default}',
   /* Boxen */
   '.fm-bx{position:relative;min-width:0;min-height:0;transform-style:preserve-3d;cursor:pointer;transition:transform .5s cubic-bezier(.3,.7,.2,1)}',
@@ -6846,6 +6853,10 @@ function fmEl(kind, id){ var h=document.getElementById('fmodel'); if(!h) return 
   var all=h.querySelectorAll('[data-fm="'+kind+'"]'); for(var i=0;i<all.length;i++) if(all[i].dataset.id===String(id)) return all[i]; return null; }
 function fmSchs(eiId){ return STATE.schubladen.filter(function(s){ return String(s.EinsatzID)===String(eiId); }).sort(byNr); }
 function fmPl(sc){ return sc.plaetze||STATE.defaultPlaetze||5; }
+/* -80-°C-Racks (UTK): die Boxen einer Schublade stehen in einer Reihe hintereinander (bis 8 Plätze), sonst als Raster. */
+function fmInRow(g, schs){
+  return fmKind(g)!=='fridge' && /-\s*80/.test(String(g&&g.Typ||'')) && schs.length>0 && schs.every(function(sc){ return fmPl(sc)<=8; });
+}
 function fmPath(boxId){
   var b=Mbox[boxId]; if(!b) return null; var sc=Msch[b.SchubladenID]; if(!sc) return null;
   var ei=Mei[sc.EinsatzID]; if(!ei) return null; var et=Met[ei.EtageID]; if(!et) return null;
@@ -7066,26 +7077,43 @@ function fmPanel(instant){
       h+=fmOverviewHtml();
     } else {
       var schs=fmSchs(FM.ei), n=schs.length||1, solo=(fridge && schs.length===1), ei=Mei[FM.ei];
-      var pw=Math.max(260, p.clientWidth||320), tw=Math.round(Math.max(150, Math.min(210, pw*0.46))), td=Math.round(tw*0.92);
-      var dh=Math.round(Math.max(40, Math.min(74, 320/n)));
-      // Raster der Boxplätze je Schublade vorab berechnen (Solo-Wanne richtet ihre Höhe danach)
-      var geo=schs.map(function(sc){
-        var npl=fmPl(sc), cols=Math.max(1, Math.min(9, Math.round(Math.sqrt(npl*tw/td)))), rows=Math.ceil(npl/cols);
-        var cell=Math.min((tw-8-14-(cols-1)*6)/cols, (td-8-14-(rows-1)*6)/rows);
-        return { npl:npl, cols:cols, rows:rows, cell:cell, bh:Math.round(Math.max(6, Math.min(solo?30:dh*0.55, cell*0.55, 30))) };
-      });
-      if(solo) dh=geo[0].bh+18;
-      var pt=solo?Math.round(td*0.62+geo[0].bh):Math.round(td*0.72), pb=solo?Math.round(td*0.3):Math.round(td*0.8), pl=solo?10:Math.round(td*0.42);
+      var pw=Math.max(260, p.clientWidth||320), tw, td, dh, geo, pt, pb, pl;
+      var row1=fmInRow(g, schs);   // UTK: die Boxen einer Schublade stehen in einer Reihe hintereinander
+      if(row1){
+        // Schublade so breit wie eine Box und so tief wie alle Plätze; Boxgröße so, dass Turm + herausgezogene Schublade in die Breite passen
+        // Breiter Platz (Desktop): Rack stärker zur Seite gedreht, die Schublade fährt seitlich heraus → flacher Aufbau.
+        var mx=1; schs.forEach(function(sc){ mx=Math.max(mx, fmPl(sc)); });
+        var yaw=(pw>=440?42:30), ys=Math.sin(yaw*Math.PI/180), yc=Math.cos(yaw*Math.PI/180);
+        var c1=Math.round(Math.max(26, Math.min(60, (pw-40-22*yc-2.15*ys*(6*(mx-1)+22))/(2.15*ys*mx+yc))));
+        tw=c1+22; td=mx*c1+6*(mx-1)+22; dh=Math.round(c1*0.5)+14;
+        geo=schs.map(function(sc){ return { npl:fmPl(sc), cols:1, rows:mx, cell:c1, bh:Math.round(c1*0.42) }; });
+        pt=Math.round(td*yc*0.6)+12; pb=Math.round(td*yc*0.86)+20; pl=30+Math.round(0.25*ys*td);
+      } else {
+        tw=Math.round(Math.max(150, Math.min(210, pw*0.46))); td=Math.round(tw*0.92);
+        dh=Math.round(Math.max(40, Math.min(74, 320/n)));
+        // Raster der Boxplätze je Schublade vorab berechnen (Solo-Wanne richtet ihre Höhe danach)
+        geo=schs.map(function(sc){
+          var npl=fmPl(sc), cols=Math.max(1, Math.min(9, Math.round(Math.sqrt(npl*tw/td)))), rows=Math.ceil(npl/cols);
+          var cell=Math.min((tw-8-14-(cols-1)*6)/cols, (td-8-14-(rows-1)*6)/rows);
+          return { npl:npl, cols:cols, rows:rows, cell:cell, bh:Math.round(Math.max(6, Math.min(solo?30:dh*0.55, cell*0.55, 30))) };
+        });
+        if(solo) dh=geo[0].bh+18;
+        pt=solo?Math.round(td*0.62+geo[0].bh):Math.round(td*0.72); pb=solo?Math.round(td*0.3):Math.round(td*0.8); pl=solo?10:Math.round(td*0.42);
+      }
       h+='<div class="fm-tw-stage" id="fm_twst" style="--twpt:'+pt+'px;--twpb:'+pb+'px;--twpl:'+pl+'px" title="Seitlich ziehen zum Drehen">'+
-         '<div class="fm-tower k-'+(fridge?'fridge':'freezer')+(solo?' solo':'')+(FM_FREE?' freemode':'')+'" id="fm_tw" '+
-         'style="width:'+tw+'px;--td:'+td+'px;--dh:'+dh+'px;--dry:'+FM_DRY.tw+'deg">'+(solo?'':'<div class="fm-face fm-tw-top"></div><div class="fm-face fm-tw-side"></div>');
+         '<div class="fm-tower k-'+(fridge?'fridge':'freezer')+(solo?' solo':'')+(row1?' row1':'')+(FM_FREE?' freemode':'')+'" id="fm_tw" '+
+         'style="width:'+tw+'px;--td:'+td+'px;--dh:'+dh+'px;--dry:'+FM_DRY.tw+'deg'+(row1?';--yaw:-'+yaw+'deg':'')+'">'+(solo?'':'<div class="fm-face fm-tw-top"></div><div class="fm-face fm-tw-side"></div>');
       schs.forEach(function(sc, si){
         var q=geo[si], here={}; STATE.boxen.filter(function(b){ return b.SchubladenID===sc.SchubladenID; }).forEach(function(b){ here[b.Platz]=b; });
         var nb=Object.keys(here).length, cnt=FM_C.sch[sc.SchubladenID]||0, hi=FM_C.hSch[sc.SchubladenID]||0, fr=Math.max(0, q.npl-nb);
         var snm=solo?(ei.Bezeichnung||('Einsatz '+ei.Nr)):(sc.Bezeichnung||('Schublade '+sc.Nr));
         h+='<div class="fm-slot"><div class="fm-dr" data-sch="'+esc(sc.SchubladenID)+'" style="--bh:'+q.bh+'px;--wh:'+Math.min(dh-4, q.bh+7)+'px">'+
            '<div class="fm-dr-floor" style="grid-template-columns:repeat('+q.cols+',1fr);grid-template-rows:repeat('+q.rows+',1fr)">';
-        for(var pz=1; pz<=q.npl; pz++){
+        // Reihenfolge im Raster (erste Zeile = hinten). In einer Reihe hintereinander steht Platz 1 vorn am Griff.
+        var order=[], z;
+        if(row1){ for(z=q.rows; z>=1; z--) order.push(z<=q.npl?z:0); } else { for(z=1; z<=q.npl; z++) order.push(z); }
+        order.forEach(function(pz){
+          if(!pz){ h+='<div></div>'; return; }
           var b=here[pz];
           if(b){ var c=(Mcount[b.BoxID]||0)+(McountR[b.BoxID]||0), lid=fmLid(b), svg=fmLidSvg(b.BoxID);
             h+='<div class="fm-bx'+(FM_HL.has(b.BoxID)?' hl':'')+'" data-fm="box" data-id="'+esc(b.BoxID)+'" style="--lid:'+lid+'" title="'+
@@ -7095,11 +7123,12 @@ function fmPanel(instant){
           } else {
             h+='<div class="fm-bx free" data-fm="free" data-sch="'+esc(sc.SchubladenID)+'" data-pz="'+pz+'" title="Platz '+pz+' frei – Box anlegen">+</div>';
           }
-        }
+        });
+        var meta=nb+'/'+q.npl+' Boxen · '+fmN(cnt,'Eintrag','Einträge');
         h+='</div><div class="fm-face fm-dr-wl"></div><div class="fm-face fm-dr-wb"></div><div class="fm-face fm-dr-wr"></div>'+
-           '<div class="fm-dr-front" data-fm="sch" data-id="'+esc(sc.SchubladenID)+'"'+(solo?'':FM_BTN)+' aria-label="'+esc(snm)+'"><span class="ld '+fmHeat(cnt,4)+'"></span>'+
-           '<span class="lb">'+esc(snm)+'<small>'+nb+'/'+q.npl+' Boxen · '+fmN(cnt,'Eintrag','Einträge')+'</small></span>'+
-           (FM_FREE?(fr?'<span class="ht free">'+fr+' frei</span>':''):(hi?'<span class="ht">'+hi+'</span>':''))+'<span class="hd"></span></div></div></div>';
+           '<div class="fm-dr-front" data-fm="sch" data-id="'+esc(sc.SchubladenID)+'"'+(solo?'':FM_BTN)+' aria-label="'+esc(snm)+'" title="'+esc(snm+' · '+meta)+'"><span class="ld '+fmHeat(cnt,4)+'"></span>'+
+           '<span class="lb">'+(row1?esc(String(sc.Nr||si+1)):esc(snm)+'<small>'+meta+'</small>')+'</span>'+
+           (FM_FREE?(fr?'<span class="ht free">'+fr+(row1?'':' frei')+'</span>':''):(hi?'<span class="ht">'+hi+'</span>':''))+'<span class="hd"></span></div></div></div>';
       });
       if(!schs.length) h+='<div class="fm-slot"><div class="fm-dr"><div class="fm-dr-front">Keine Schubladen</div></div></div>';
       h+='</div></div><div class="fm-info" id="fm_info"></div>';
@@ -7135,7 +7164,8 @@ function fmInfo(){
   h+='</div>';
   var ks=Object.keys(people).sort();
   h+='<div class="fm-legend">'+(ks.length?'Deckelfarbe: '+ks.map(function(k){ return '<span><i style="background:'+people[k]+'"></i>'+esc(k)+'</span>'; }).join(''):'')+
-     '<span><i style="background:#0f766e;border-radius:50%"></i>belegter Rasterplatz</span><span>Zahl = Einträge</span></div>';
+     '<span><i style="background:#0f766e;border-radius:50%"></i>belegter Rasterplatz</span><span>Zahl = Einträge</span>'+
+     (fmInRow(fmDev(FM.g), fmSchs(FM.ei))?'<span>Platz 1 steht vorn am Griff</span>':'')+'</div>';
   el.innerHTML=h;
 }
 function fmCrumbs(){
