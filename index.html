@@ -1393,7 +1393,7 @@ function dataReady(){ return !!(STATE && STATE.inventar && STATE.einsaetze); }
 var PLAN_EI=null, PLAN_HL=new Set(), PICKERS={}, SERIE=[];
 var SEL=new Set(), SEARCH_LIMIT=300, ARCHIV=null, INV_BOX=null;
 var DEEPLINK=(new URLSearchParams(location.search).get('box')||'');
-var APP_VERSION='v86';
+var APP_VERSION='v87';
 var Mreag={}, McountR={}, Mdef={};
 var REAG_TYPE=null, REAG_DEF=null, REAG_ROWS=null, REAG_FORM_DEF=null, REAG_FORM_TYPE=null;
 var REAG_LINK=null, TYPE_FIELDS=[], RSEL=new Set();
@@ -6472,10 +6472,16 @@ function openHelp(){
   document.getElementById('helpOv').classList.add('open');
   var v=document.getElementById('help_ver'); if(v) v.textContent='· '+(APP_VERSION||'');
   var sec=[
-    ['🏠 Start-Cockpit','Personalisierte Startseite: deine offenen Versuche, Termine, NRVCM-Preps und Bestellbedarf. Nutzer oben rechts wählen.'],
+    ['👤 Konto & Anmeldung','Anmelden mit E-Mail und Passwort. Neu hier: „Registrieren", ein Admin gibt dich frei, dann kommt ein Code per Mail zum Festlegen des Passworts. „Angemeldet bleiben" nur auf dem eigenen Gerät. Passwort ändern und Abmelden über den Namen oben rechts.'],
+    ['📱 App aufs Handy','Über die eigene Adresse der App: Android/Chrome → Menü ⋮ → „App installieren"; iPhone/Safari → Teilen → „Zum Home-Bildschirm". Danach startet sie wie eine App.'],
+    ['📶 Ohne Netz','Der letzte Stand bleibt lesbar (oben steht „Stand hh:mm"). Entnahmen und Status-Änderungen werden vorgemerkt und beim nächsten Netzkontakt gebucht – die Anzeige oben zeigt, wie viele warten.'],
+    ['🏠 Start-Cockpit','Personalisierte Startseite: deine offenen Versuche, Termine, NRVCM-Preps und Bestellbedarf.'],
     ['⚙ Startseite anpassen','„⚙ Anpassen" oben auf der Startseite: Widgets ein-/ausblenden, mit ↑↓ sortieren und eigene Notiz-/Link-Kacheln hinzufügen – je Nutzer gespeichert, folgt über Geräte.'],
-    ['🔎 Globale Suche','Strg/⌘ + K öffnet die Suche über Versuche, Reagenzien, Proben, SOPs, Antikörper, Primer & Projekte – Enter springt hin.'],
-    ['📷 QR scannen','📷 oben rechts: Box-/Proben-Etikett mit der Handy-Kamera scannen (Live oder Foto) – springt direkt zur Box/Probe.'],
+    ['🔎 Globale Suche','Strg/⌘ + K öffnet die Suche über Versuche, Reagenzien, Proben, SOPs, Antikörper, Primer & Projekte – Enter springt hin, 📍 zeigt den Lagerort im Modell.'],
+    ['❄️ Lageplan-Modell','Gerät oben in der Leiste wählen, dann Tür → Fach → Rack → Schublade → Box antippen. Rechts steht die Belegung als Liste. Seitlich ziehen dreht die Ansicht, Esc geht eine Ebene zurück, „☰ Liste" zeigt die alte Darstellung.'],
+    ['📍 Wo liegt es?','„📍 zeigen" in jeder Proben- und Reagenzzeile fährt im Modell bis zur Box; hat die Probe einen Rasterplatz (z. B. C7), blinkt das Feld in der Lagerkarte.'],
+    ['＋ Freie Plätze','Im Lageplan „＋ Freie Plätze" einschalten: An jedem Rack und jeder Schublade steht, wie viele Boxplätze frei sind. Ein freier Platz im Modell legt dort direkt eine Box an.'],
+    ['📷 QR scannen','📷 oben rechts: Box-/Proben-Etikett mit der Handy-Kamera scannen (Live oder Foto) – zeigt die Box bzw. Probe direkt im Lageplan.'],
     ['🗺 Box-Lagerkarte','In einer Box auf „🗺 Karte": Raster (A–… × 1–…), Proben per Klick auf einem Platz ablegen, belegte Plätze auf einen Blick.'],
     ['🧬 Primer-DB','Sequenz, Tm/GC (automatisch), Amplikon, Effizienz aus Standardkurve & Schmelzkurven-QC – gekoppelt an Reagenz und qPCR-Auswertungen.'],
     ['🧪 Versuche','Anlegen aus Bausteinen/Presets, Daten direkt in der App bearbeiten, duplizieren (⧉), Report (📄), WB-Planer (🔬), Platte (🧫).'],
@@ -6808,6 +6814,10 @@ var FM_BTN=' role="button" tabindex="0"';
   '.fm-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.25)}',
   '.fm-hits{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:10px;max-height:220px;overflow:auto}',
   '.fm-hits button{display:block;width:100%;text-align:left;margin:2px 0}',
+  '.fm-hits button small{display:block;font-size:11px;color:var(--mut);white-space:normal;margin-top:1px}',
+  '.fm-hits button.active small{color:inherit;opacity:.85}',
+  '.fm-room{flex:0 0 auto;align-self:center;margin:6px 0 0 6px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);white-space:nowrap}',
+  '.fm-room:first-child{margin-left:0}',
   '.fm-scale{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin-top:8px}',
   '.fm-scale span{display:inline-block;width:16px;height:8px;border-radius:2px}',
   'td.fm-cellpulse{animation:pl 1.1s ease-in-out 4;outline:3px solid var(--accent);outline-offset:1px}',
@@ -6935,15 +6945,21 @@ function fmPrepHost(){
   return host;
 }
 function fmDevsHtml(gId){
-  var st=fmDevStats(FM_HL), h='<div class="fm-devs" id="fm_devs">';
-  (STATE.geraete||[]).forEach(function(g){
-    var s=st[g.GeraetID]||{cap:0,nb:0,n:0,hit:0}, t=fmTemp(g), ty=String(g.Typ||'');
-    var tc=/-\s*80/.test(ty)?'t80':/-\s*20/.test(ty)?'t20':fmKind(g)==='fridge'?'t4':'';
-    var pct=s.cap?Math.round(100*s.nb/s.cap):0;
-    h+='<button type="button" class="fm-dev'+(String(g.GeraetID)===String(gId)?' sel':'')+'" data-fm="dev" data-id="'+esc(g.GeraetID)+'" title="'+
-       esc((g.Name||g.Kurz||'')+(g.Ort?' · '+g.Ort:'')+' · '+s.nb+' von '+s.cap+' Boxplätzen belegt · '+fmN(s.n,'Eintrag','Einträge'))+'">'+
-       '<span class="ic '+tc+'"></span><span class="tx"><b>'+esc(g.Kurz||g.Name||'')+'</b><small>'+esc(t||'–')+' · '+s.nb+'/'+s.cap+'</small>'+
-       '<i class="br"><i style="width:'+pct+'%"></i></i></span>'+(s.hit?'<em class="fm-badge">'+s.hit+'</em>':'')+'</button>';
+  var st=fmDevStats(FM_HL), h='<div class="fm-devs" id="fm_devs">', rooms=[], by={};
+  // nach Raum gruppieren (Reihenfolge wie angelegt, Geräte ohne Raum zuletzt)
+  (STATE.geraete||[]).forEach(function(g){ var o=String(g.Ort||'').trim(); if(!by[o]){ by[o]=[]; rooms.push(o); } by[o].push(g); });
+  rooms.sort(function(a,b){ return (a===''?1:0)-(b===''?1:0); });
+  rooms.forEach(function(o){
+    if(rooms.length>1) h+='<span class="fm-room">'+esc(o||'ohne Raum')+'</span>';
+    by[o].forEach(function(g){
+      var s=st[g.GeraetID]||{cap:0,nb:0,n:0,hit:0}, t=fmTemp(g), ty=String(g.Typ||'');
+      var tc=/-\s*80/.test(ty)?'t80':/-\s*20/.test(ty)?'t20':fmKind(g)==='fridge'?'t4':'';
+      var pct=s.cap?Math.round(100*s.nb/s.cap):0;
+      h+='<button type="button" class="fm-dev'+(String(g.GeraetID)===String(gId)?' sel':'')+'" data-fm="dev" data-id="'+esc(g.GeraetID)+'" title="'+
+         esc((g.Name||g.Kurz||'')+(g.Ort?' · '+g.Ort:'')+' · '+s.nb+' von '+s.cap+' Boxplätzen belegt · '+fmN(s.n,'Eintrag','Einträge'))+'">'+
+         '<span class="ic '+tc+'"></span><span class="tx"><b>'+esc(g.Kurz||g.Name||'')+'</b><small>'+esc(t||'–')+' · '+s.nb+'/'+s.cap+'</small>'+
+         '<i class="br"><i style="width:'+pct+'%"></i></i></span>'+(s.hit?'<em class="fm-badge">'+s.hit+'</em>':'')+'</button>';
+    });
   });
   return h+'</div>';
 }
@@ -7029,12 +7045,20 @@ function fmApply(instant){
   else if(FM_SHOWN_BOX){ FM_SHOWN_BOX=null; document.getElementById('boxdetail').innerHTML=''; document.getElementById('planLineage').innerHTML=''; }
 }
 function fmHitsHtml(){
-  if(!FM_HL || FM_HL.size<2) return '';
+  var qe=document.getElementById('plan_q'), q=String(qe&&qe.value||'').toLowerCase().trim();
+  if(!FM_HL || !FM_HL.size || (FM_HL.size<2 && !q)) return '';
   var ids=Array.from(FM_HL).filter(function(id){ return Mbox[id]; })
     .sort(function(a,b){ return String(Mbox[a].ortscode).localeCompare(String(Mbox[b].ortscode),'de',{numeric:true}); });
-  var h='<div class="fm-hits"><div class="sub" style="margin:0 0 4px">'+ids.length+' Boxen mit Treffern</div>';
-  ids.slice(0,60).forEach(function(id){ var b=Mbox[id];
-    h+='<button class="q'+(String(FM.box)===String(id)?' active':'')+'" data-fm="hit" data-id="'+esc(id)+'"><span class="code">'+esc(b.ortscode)+'</span> '+esc(b.Bezeichnung||'')+'</button>'; });
+  // Welche Einträge haben in der Box gepasst? (gleiche Regel wie die Suche in renderPlan)
+  var names={};
+  if(q){
+    (STATE.inventar||[]).forEach(function(p){ if(p.BoxID && FM_HL.has(p.BoxID) && [p.Name,p.Typ,p.Verantwortlich].join(' ').toLowerCase().indexOf(q)>-1) (names[p.BoxID]=names[p.BoxID]||[]).push(p.Name); });
+    (STATE.reagenzien||[]).forEach(function(r){ if(r.boxId && FM_HL.has(r.boxId) && [r.name,r.typ,r.verantwortlich].join(' ').toLowerCase().indexOf(q)>-1) (names[r.boxId]=names[r.boxId]||[]).push(r.name); });
+  }
+  var h='<div class="fm-hits"><div class="sub" style="margin:0 0 4px">'+fmN(ids.length,'Box','Boxen')+' mit Treffern</div>';
+  ids.slice(0,60).forEach(function(id){ var b=Mbox[id], nm=names[id]||[];
+    h+='<button class="q'+(String(FM.box)===String(id)?' active':'')+'" data-fm="hit" data-id="'+esc(id)+'"><span class="code">'+esc(b.ortscode)+'</span> '+esc(b.Bezeichnung||'')+
+       (nm.length?'<small>'+esc(nm.slice(0,3).join(', '))+(nm.length>3?' +'+(nm.length-3):'')+'</small>':'')+'</button>'; });
   return h+'</div>';
 }
 function fmScaleHtml(){
