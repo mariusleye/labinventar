@@ -1,7 +1,7 @@
 /* Service Worker der Eden/Frey-LabApp – erzeugt von _buildpages.js, nicht von Hand ändern.
    Hält die Oberfläche für den Offline-Start vor. Daten kommen nie aus diesem Cache:
    Aufrufe an den Server (script.google.com) laufen am Service Worker vorbei. */
-const CACHE = "labapp-v87-4cd8ffdab9";
+const CACHE = "labapp-v88-910070a8da";
 const PRECACHE = ["./","index.html","manifest.webmanifest","vendor/qrcode.js","vendor/jsQR.js","icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","icons/apple-touch-icon.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -15,7 +15,9 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;           // Server, CDN, Google: nicht anfassen
-  const isPage = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+  // Nur die App-Seite selbst. Andere Dateien (z. B. anleitung.pdf) dürfen auch bei einem
+  // Seitenaufruf nicht als index.html im Cache landen.
+  const isPage = url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
   if (isPage) {
     // Seite: zuerst Netz (neue Version), ohne Netz die gespeicherte
     e.respondWith(fetch(req).then(r => {

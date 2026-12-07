@@ -340,6 +340,9 @@
   .authcard label.inl { display:flex; align-items:flex-start; gap:7px; color:var(--fg); margin-top:10px; font-size:12.5px; }
   .authcard label.inl input { width:auto; margin-top:2px; }
   .authlink { background:none; border:none; color:var(--accent2); cursor:pointer; font-size:12.5px; padding:0; margin-top:10px; font-family:inherit; }
+  .authguide { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); font-size:12.5px; text-align:center; }
+  .authguide a, .helpguide a { color:var(--accent2); text-decoration:none; font-weight:600; }
+  .authguide a:hover, .helpguide a:hover { text-decoration:underline; }
   .netpill { border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; font-family:inherit; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; white-space:nowrap; }
   .netpill.pend { border-color:var(--accent); background:var(--accent-soft); color:var(--accent2); }
   [data-theme="dark"] .netpill { background:#3a2a05; color:#fcd34d; }
@@ -391,6 +394,7 @@
       <button type="button" class="authlink" onclick="authMode('login')">Zurück zur Anmeldung</button>
     </div>
     <div class="msg" id="m_auth"></div>
+    <div class="authguide"><a href="https://mariusleye.github.io/labinventar/anleitung.pdf" target="_blank" rel="noopener">📖 Anleitung: Zugang, Handy-App und Bedienung (PDF)</a></div>
   </div>
 </div>
 <header class="appbar">
@@ -1393,7 +1397,7 @@ function dataReady(){ return !!(STATE && STATE.inventar && STATE.einsaetze); }
 var PLAN_EI=null, PLAN_HL=new Set(), PICKERS={}, SERIE=[];
 var SEL=new Set(), SEARCH_LIMIT=300, ARCHIV=null, INV_BOX=null;
 var DEEPLINK=(new URLSearchParams(location.search).get('box')||'');
-var APP_VERSION='v87';
+var APP_VERSION='v88';
 var Mreag={}, McountR={}, Mdef={};
 var REAG_TYPE=null, REAG_DEF=null, REAG_ROWS=null, REAG_FORM_DEF=null, REAG_FORM_TYPE=null;
 var REAG_LINK=null, TYPE_FIELDS=[], RSEL=new Set();
@@ -6493,7 +6497,8 @@ function openHelp(){
     ['🧮 Werkzeuge','Mengen-Rechner, SOP-Bibliothek, Antikörper-DB, Dosis-Wirkung (4PL/IC50).'],
     ['🩺 Diagnose & 🐞','Problem melden (🐞), Ereignis-Protokoll (Problemmeldungen als „✓ erledigt" markierbar, erledigte ausblendbar), JSON-Export für Claude Code, Selbstdiagnose + Auto-Korrektur. Daten: Konfig-Backup im Tabellen-Menü.']
   ];
-  document.getElementById('helpBody').innerHTML='<div class="hint">Klicke ein Thema – oder leg direkt los. Diese Hilfe erreichst du jederzeit über ❓.</div>'+
+  document.getElementById('helpBody').innerHTML='<div class="hint">Diese Hilfe erreichst du jederzeit über ❓.</div>'+
+    '<div class="helpguide" style="padding:2px 0 9px;border-bottom:1px solid var(--line);font-size:13px"><a href="https://mariusleye.github.io/labinventar/anleitung.pdf" target="_blank" rel="noopener">📖 Ausführliche Anleitung mit Bildern (PDF)</a></div>'+
     sec.map(function(s){ return '<div style="border-bottom:1px solid var(--line);padding:7px 0"><b>'+s[0]+'</b><div class="mut" style="font-size:12.5px">'+s[1]+'</div></div>'; }).join('');
 }
 document.getElementById('helpOv').addEventListener('click', function(ev){ ovGuardBackdrop(ev, this); });
