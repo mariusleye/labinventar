@@ -171,8 +171,11 @@
   .navcard:hover { transform:translateY(-1px); box-shadow:var(--shadow-lg); border-color:var(--accent); color:var(--accent2); }
   .navcard small { font-weight:400; font-size:12px; color:var(--mut); }
   .navcard .ic { font-size:26px; }
-  .quicklinks { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
-  .qlink { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--fg); text-decoration:none; font-size:13px; }
+  .quicklinks { display:flex; flex-direction:column; gap:7px; margin:0 0 16px; }
+  .qgrp { display:flex; gap:10px; align-items:baseline; min-width:0; }
+  .qgrp-h { flex:0 0 150px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--mut); }
+  .qgrp-l { display:flex; gap:6px; flex-wrap:wrap; min-width:0; }
+  .qlink { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--fg); text-decoration:none; font-size:12.5px; }
   .qlink:hover { border-color:var(--accent); color:var(--accent2); }
   .homehead { font-size:16px; font-weight:700; margin:2px 0 12px; }
   .homegrid { display:flex; gap:14px; flex-wrap:wrap; }
@@ -277,7 +280,13 @@
     .appbar { margin:-10px -10px 0; padding:10px 12px; flex-wrap:wrap; gap:8px; }
     .apptag { display:none; }
     .aright { width:100%; justify-content:space-between; }
-    .hstats { flex:1 1 auto; min-width:0; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start; }
+    .hstats { display:none; }
+    .aright { gap:7px; }
+    .acctbtn { margin-right:auto; }
+    .qgrp { flex-direction:column; gap:4px; }
+    .qgrp-h { flex:0 0 auto; }
+    .filters .fbtn { display:inline-block; }
+    .filters:not(.fopen) .fmore { display:none; }
     .tabs { margin:0 -10px 12px; padding:6px 8px 0; flex-wrap:nowrap; overflow-x:auto; }
     .tab { flex:0 0 auto; padding:9px 12px; font-size:13px; }
     input, select, textarea { font-size:16px; }      /* verhindert Auto-Zoom auf iOS */
@@ -296,17 +305,18 @@
     #searchResult table, #reagResult table,
     #searchResult tbody, #reagResult tbody { display:block; }
     #searchResult tr:first-child, #reagResult tr:first-child { display:none; }   /* Kopfzeile aus */
-    #searchResult tr, #reagResult tr { display:block; position:relative; border:1px solid var(--line); border-radius:12px; margin:0 0 10px; padding:9px 12px; background:var(--bg); box-shadow:var(--shadow); }
+    #searchResult tr, #reagResult tr { display:grid; grid-template-columns:1fr 1fr; column-gap:14px; position:relative; border:1px solid var(--line); border-radius:12px; margin:0 0 9px; padding:9px 12px 8px; background:var(--bg); box-shadow:var(--shadow); }
     #searchResult tr:hover > td, #reagResult tr:hover > td,
     #searchResult tbody tr:nth-child(even) > td, #reagResult tbody tr:nth-child(even) > td { background:none; }
-    #searchResult td, #reagResult td { display:flex; gap:10px; justify-content:space-between; align-items:baseline; border:none; padding:4px 0; }
+    #searchResult td, #reagResult td { display:flex; flex-direction:column; align-items:flex-start; gap:1px; border:none; padding:3px 0; min-width:0; overflow-wrap:anywhere; }
+    #searchResult td:empty, #reagResult td:empty { display:none; }
     #searchResult td[data-label]::before, #reagResult td[data-label]::before { content:attr(data-label); color:var(--mut); font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; flex:0 0 auto; }
-    #searchResult td.cardtitle, #reagResult td.cardtitle { display:block; font-size:16px; font-weight:600; padding:2px 40px 6px 0; }
+    #searchResult td.cardtitle, #reagResult td.cardtitle { display:block; grid-column:1 / -1; font-size:15.5px; font-weight:600; padding:1px 40px 5px 0; }
     #searchResult td.cardtitle::before, #reagResult td.cardtitle::before { content:none; }
     #searchResult td.cardcheck, #reagResult td.cardcheck { position:absolute; top:8px; right:10px; padding:0; }
     #searchResult td.cardcheck::before, #reagResult td.cardcheck::before { content:none; }
     #searchResult td.cardcheck input, #reagResult td.cardcheck input { width:20px; height:20px; }
-    #searchResult td.cardact, #reagResult td.cardact { display:block; border-top:1px solid var(--line); margin-top:5px; padding-top:8px; }
+    #searchResult td.cardact, #reagResult td.cardact { display:block; grid-column:1 / -1; border-top:1px solid var(--line); margin-top:5px; padding-top:8px; }
     #searchResult td.cardact::before, #reagResult td.cardact::before { content:none; }
     #searchResult td.cardact button, #reagResult td.cardact button { margin:0 5px 3px 0; }
     .ov { padding:8px; }
@@ -326,6 +336,24 @@
     #doseOv>.modal,#probOv>.modal,#homeEditOv>.modal,#bestellOv>.modal,#invOv>.modal {
       max-width: min(1040px, 94vw) !important;
     }
+  }
+  /* ---- Übersicht & Übergänge ---- */
+  .tab { transition:color .15s, background .15s, border-color .15s; }
+  .view.active { animation:vIn .2s ease-out; }
+  @keyframes vIn { from { opacity:0; transform:translateY(6px); } }
+  .ov.open { animation:ovIn .16s ease-out; }
+  .ov.open > .modal { animation:mdIn .22s cubic-bezier(.2,.8,.2,1); }
+  @keyframes ovIn { from { opacity:0; } }
+  @keyframes mdIn { from { opacity:0; transform:translateY(12px) scale(.985); } }
+  table td { transition:background .12s; }
+  .qlink, .rtype, button.q { transition:border-color .12s, color .12s, background .12s, transform .06s; }
+  .qlink:active, .navcard:active { transform:scale(.98); }
+  body:has(#v-home.active) .hstats { display:none; }          /* dieselben Zahlen stehen auf der Startseite als Kacheln */
+  #v-lageplan:has(.fm-devs) #plan_devwrap { display:none; }   /* im Modell wählt die Geräteleiste das Gerät */
+  .fmore { display:contents; }
+  .fbtn { display:none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
   }
   /* ---- Anmeldung / Rollen ---- */
   html:not(.is-admin) .adminonly { display:none !important; }
@@ -427,15 +455,16 @@
 <div class="view" id="v-suchen">
   <input id="q" placeholder="Suche nach Name, Typ, Kategorie, Ort, Verantwortlichem…" oninput="renderSearch()">
   <div class="filters">
-    <label class="chk"><input type="checkbox" id="f_avail" onchange="renderSearch()"> nur vorhandene</label>
+    <span class="fmore"><label class="chk"><input type="checkbox" id="f_avail" onchange="renderSearch()"> nur vorhandene</label>
     <select id="f_kat" onchange="renderSearch()"></select>
     <select id="f_pers" onchange="renderSearch()"></select>
-    <label class="chk"><input type="checkbox" id="f_low" onchange="renderSearch()"> nur knappe Menge</label>
+    <label class="chk"><input type="checkbox" id="f_low" onchange="renderSearch()"> nur knappe Menge</label></span>
     <button class="q" onclick="myProbes()" title="Merkt sich deine Wahl im Personen-Filter">Meine Proben</button>
-    <button class="q" onclick="exportSearch(this)">Excel-Export</button>
-    <button class="q" onclick="toggleColbar('searchCols')">Spalten ▾</button>
+    <span class="fmore"><button class="q" onclick="exportSearch(this)">Excel-Export</button>
+    <button class="q" onclick="toggleColbar('searchCols')">Spalten ▾</button></span>
     <span class="sortctl"><label class="chk">Sortieren <select id="sortSel" onchange="setSortKey('probe',this.value)"></select></label><button class="q" id="sortDirBtn" onclick="toggleSortDir('probe')" title="Reihenfolge umkehren">▲</button></span>
-    <label class="chk"><input type="checkbox" id="f_arch" onchange="renderSearch()"> Archiv</label>
+    <span class="fmore"><label class="chk"><input type="checkbox" id="f_arch" onchange="renderSearch()"> Archiv</label></span>
+    <button class="q fbtn" id="fltBtn" onclick="fltToggle()" aria-expanded="false">Filter ▾</button>
   </div>
   <div class="colbar" id="searchCols" style="display:none"></div>
   <div class="filters bulkbar" id="bulkBar" style="display:none">
@@ -577,7 +606,7 @@
 <!-- LAGEPLAN -->
 <div class="view" id="v-lageplan">
   <div class="row2">
-    <div><label>Gerät</label><select id="plan_dev" onchange="renderPlan()"></select></div>
+    <div id="plan_devwrap"><label>Gerät</label><select id="plan_dev" onchange="renderPlan()"></select></div>
     <div><label>Suchen &amp; hervorheben</label><input id="plan_q" placeholder="Probe, Box, Person…" oninput="renderPlan()"></div>
   </div>
   <div class="legend">
@@ -1397,7 +1426,7 @@ function dataReady(){ return !!(STATE && STATE.inventar && STATE.einsaetze); }
 var PLAN_EI=null, PLAN_HL=new Set(), PICKERS={}, SERIE=[];
 var SEL=new Set(), SEARCH_LIMIT=300, ARCHIV=null, INV_BOX=null;
 var DEEPLINK=(new URLSearchParams(location.search).get('box')||'');
-var APP_VERSION='v88';
+var APP_VERSION='v89';
 var Mreag={}, McountR={}, Mdef={};
 var REAG_TYPE=null, REAG_DEF=null, REAG_ROWS=null, REAG_FORM_DEF=null, REAG_FORM_TYPE=null;
 var REAG_LINK=null, TYPE_FIELDS=[], RSEL=new Set();
@@ -2066,32 +2095,37 @@ var HOME_CATALOG=[
 var HOME_LABEL={}; HOME_CATALOG.forEach(function(w){ HOME_LABEL[w.key]=w; });
 // Schnelllink-Katalog: Reihenfolge = Default; key muss mit HOME_LINKS_ (Backend) übereinstimmen.
 var QLINKS=[
-  {key:'nrvcm', icon:'🐁', label:'NRVCM-Bestellung', click:'openBestell()'},
-  {key:'inv', icon:'📦', label:'Bestand & Verfall', click:'openInv()'},
-  {key:'orders', icon:'🛒', label:'Bestellvorschläge', click:'openOrders()'},
-  {key:'calc', icon:'🧮', label:'Rechner', click:'openCalc()'},
-  {key:'sop', icon:'📋', label:'SOPs', click:'openSop()'},
-  {key:'plate', icon:'🧫', label:'qPCR-Platte', click:"openPlate('')"},
-  {key:'projects', icon:'🗂️', label:'Projekte', click:'openProjects()'},
-  {key:'akdb', icon:'🧷', label:'Antikörper-DB', click:'openAkdb()'},
-  {key:'prk', icon:'🧬', label:'Primer-DB', click:'openPrk()'},
-  {key:'dose', icon:'📉', label:'Dosis-Wirkung', click:'openDose()'},
-  {key:'dens', icon:'📷', label:'Densitometrie', click:'openDens()'},
-  {key:'wbq', icon:'📊', label:'WB-Auswertung', click:'openWbq({})'},
-  {key:'results', icon:'📈', label:'Ergebnis-Explorer', click:'openResults()'},
-  {key:'diag', icon:'🩺', label:'Diagnose & Protokoll', click:'openDiag()'},
-  {key:'orders_drive', icon:'🛒', label:'Laborbestellungen', click:'openLabOrders()'}
+  {key:'nrvcm', grp:'b', icon:'🐁', label:'NRVCM-Bestellung', click:'openBestell()'},
+  {key:'inv', grp:'b', icon:'📦', label:'Bestand & Verfall', click:'openInv()'},
+  {key:'orders', grp:'b', icon:'🛒', label:'Bestellvorschläge', click:'openOrders()'},
+  {key:'calc', grp:'w', icon:'🧮', label:'Rechner', click:'openCalc()'},
+  {key:'sop', grp:'w', icon:'📋', label:'SOPs', click:'openSop()'},
+  {key:'plate', grp:'a', icon:'🧫', label:'qPCR-Platte', click:"openPlate('')"},
+  {key:'projects', grp:'w', icon:'🗂️', label:'Projekte', click:'openProjects()'},
+  {key:'akdb', grp:'w', icon:'🧷', label:'Antikörper-DB', click:'openAkdb()'},
+  {key:'prk', grp:'w', icon:'🧬', label:'Primer-DB', click:'openPrk()'},
+  {key:'dose', grp:'a', icon:'📉', label:'Dosis-Wirkung', click:'openDose()'},
+  {key:'dens', grp:'a', icon:'📷', label:'Densitometrie', click:'openDens()'},
+  {key:'wbq', grp:'a', icon:'📊', label:'WB-Auswertung', click:'openWbq({})'},
+  {key:'results', grp:'a', icon:'📈', label:'Ergebnis-Explorer', click:'openResults()'},
+  {key:'diag', grp:'s', icon:'🩺', label:'Diagnose & Protokoll', click:'openDiag()'},
+  {key:'orders_drive', grp:'b', icon:'🛒', label:'Laborbestellungen', click:'openLabOrders()'}
 ];
 var QLINK_MAP={}; QLINKS.forEach(function(l){ QLINK_MAP[l.key]=l; });
+var QLINK_GROUPS=[['b','Bestand & Bestellung'],['a','Auswertung'],['w','Nachschlagen'],['s','System']];
 function homeDefaultLinks(){ return QLINKS.map(function(l){ return {key:l.key,on:true}; }); }
 function renderQuicklinks(){
   var host=document.getElementById('quicklinks'); if(!host) return;
   var links=(HOMECFG&&HOMECFG.links&&HOMECFG.links.length)?HOMECFG.links:homeDefaultLinks();
-  var h=links.filter(function(x){ return x.on!==false && QLINK_MAP[x.key]; }).map(function(x){
-    var l=QLINK_MAP[x.key];
-    if(l.href) return '<a class="qlink" href="'+esc(l.href)+'" target="_blank" rel="noopener">'+esc(l.icon+' '+l.label)+'</a>';
-    return '<a class="qlink" href="#" onclick="'+esc(l.click)+';return false;">'+esc(l.icon+' '+l.label)+'</a>';
-  }).join('');
+  // nach Themen gruppiert; innerhalb der Gruppe gilt die eigene Reihenfolge aus „⚙ Anpassen"
+  var by={}, h='';
+  links.filter(function(x){ return x.on!==false && QLINK_MAP[x.key]; }).forEach(function(x){
+    var l=QLINK_MAP[x.key], g=l.grp||'s';
+    (by[g]=by[g]||[]).push(l.href
+      ? '<a class="qlink" href="'+esc(l.href)+'" target="_blank" rel="noopener">'+esc(l.icon+' '+l.label)+'</a>'
+      : '<a class="qlink" href="#" onclick="'+esc(l.click)+';return false;">'+esc(l.icon+' '+l.label)+'</a>');
+  });
+  QLINK_GROUPS.forEach(function(g){ if(by[g[0]]) h+='<div class="qgrp"><div class="qgrp-h">'+esc(g[1])+'</div><div class="qgrp-l">'+by[g[0]].join('')+'</div></div>'; });
   host.innerHTML=h||'<span class="mut" style="font-size:12px">Keine Schnelllinks gewählt – über „⚙ Anpassen".</span>';
 }
 var HOMECFG=null, HEDIT=null, HEDIT_LINKS=null;
@@ -2696,8 +2730,18 @@ function filteredRows(){
   var s=sortGet('probe');
   return arr.sort(cmpMake(function(p){return probeSortVal(p,s.key);}, s.dir));
 }
+/* Handy: Nebenfilter (Kategorie, Person, Archiv …) klappen hinter „Filter" ein; der Knopf zeigt, wie viele aktiv sind. */
+function fltToggle(){ var f=document.querySelector('#v-suchen .filters'); if(!f) return; var on=f.classList.toggle('fopen'); var b=document.getElementById('fltBtn'); if(b) b.setAttribute('aria-expanded', on?'true':'false'); fltMark(); }
+function fltMark(){
+  var b=document.getElementById('fltBtn'); if(!b) return;
+  var n=0; ['f_avail','f_low','f_arch'].forEach(function(id){ var e=document.getElementById(id); if(e&&e.checked) n++; });
+  ['f_kat','f_pers'].forEach(function(id){ var e=document.getElementById(id); if(e&&e.value) n++; });
+  var f=document.querySelector('#v-suchen .filters'), open=!!(f&&f.classList.contains('fopen'));
+  b.textContent='Filter'+(n?' ('+n+')':'')+(open?' ▴':' ▾'); b.classList.toggle('active', n>0);
+}
 function renderSearch(){
   if(!dataReady()) return;
+  fltMark();
   if(document.getElementById('f_arch').checked){ renderArchive(); return; }
   var rows=filteredRows();
   fillSortControls('probe', searchSortCols(), 'sortSel', 'sortDirBtn');
@@ -6577,7 +6621,7 @@ var FM={g:null,open:false,et:null,ei:null,sch:null,box:null,pos:null};
 var FM_C=null, FM_HL=new Set(), FM_RUN=0, FM_SHOWN_BOX=null, FM_POS={}, FM_FREE=false;
 var FM_DRY={cab:0, tw:0};   // vom Nutzer gezogene Zusatzdrehung (bleibt beim Neuzeichnen)
 var FM_RM=!!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-var FM_STEP=FM_RM?0:560;
+var FM_STEP=FM_RM?0:440;
 var FM_PALETTE=['#fde68a','#bfdbfe','#fbcfe8','#bbf7d0','#ddd6fe','#fed7aa','#a5f3fc','#e9d5ff','#fecaca','#d9f99d'];
 var FM_BTN=' role="button" tabindex="0"';
 
@@ -6612,7 +6656,7 @@ var FM_BTN=' role="button" tabindex="0"';
   '.fm-stage{position:relative;perspective:2300px;perspective-origin:42% 40%;padding:64px 92px 40px 104px;flex:0 0 auto;touch-action:pan-y;user-select:none;cursor:grab}',
   '.fm-stage.drag,.fm-tw-stage.drag{cursor:grabbing}',
   '.fm-cab{--d:118px;--rx:-11deg;--ry:-27deg;--dry:0deg;--door:0deg;position:relative;width:min(300px,calc(100vw - 190px));transform-style:preserve-3d;',
-  '  transform:rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--dry)));transition:transform 1s cubic-bezier(.3,.7,.2,1);',
+  '  transform:rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--dry)));transition:transform .85s cubic-bezier(.3,.7,.2,1);',
   '  --b1:#ffffff;--b2:#e6ebf1;--s1:#d5dce5;--s2:#b8c3cf;--t1:#f4f6f9;--t2:#dfe5ec;--in1:#eef3f8;--in2:#d9e3ee;--gk:#cfd8e2;--ctl:#e9eef3}',
   '.fm-cab.open{--ry:-17deg;--door:-102deg}',
   '.fm-stage.drag .fm-cab{transition:none}',
@@ -6702,7 +6746,7 @@ var FM_BTN=' role="button" tabindex="0"';
   '.fm-badge.free{background:var(--fm-free)}',
   /* Tür */
   '.fm-door{position:absolute;left:0;right:0;top:0;bottom:24px;transform-origin:left center;transform-style:preserve-3d;cursor:pointer;',
-  '  transform:rotateY(var(--door)) translateZ(15px);transition:transform 1.05s cubic-bezier(.3,.7,.2,1)}',
+  '  transform:rotateY(var(--door)) translateZ(15px);transition:transform .9s cubic-bezier(.3,.7,.2,1)}',
   '.has-ctl .fm-door{top:36px}',
   '.fm-dout,.fm-din{position:absolute;inset:0;border-radius:12px;backface-visibility:hidden}',
   '.fm-dout{background:linear-gradient(100deg,#fbfcfd,var(--b2) 55%,#f6f8fa);box-shadow:inset 0 0 0 1px rgba(15,23,42,.14),inset -14px 0 24px rgba(15,23,42,.06)}',
@@ -7292,10 +7336,10 @@ function fmGoBox(boxId, opt){
   function done(){
     var s=fmEl('box', boxId); if(s){ s.classList.remove('pulse'); void s.offsetWidth; s.classList.add('pulse'); }
     fmScrollPanel();
-    if(opt.pos) setTimeout(function(){ if(run===FM_RUN) fmOpenMap(boxId, opt.pos); }, opt.instant?0:FM_STEP+300);
+    if(opt.pos) setTimeout(function(){ if(run===FM_RUN) fmOpenMap(boxId, opt.pos); }, opt.instant?0:FM_STEP+200);
   }
   if(opt.instant || !FM_STEP){ steps.forEach(function(f){ f(); }); fmApply(!!opt.instant); done(); return; }
-  (function next(){ if(run!==FM_RUN) return; steps[i++](); fmApply(); if(i<steps.length) setTimeout(next, FM_STEP+(i===1&&steps.length>4?300:0)); else done(); })();
+  (function next(){ if(run!==FM_RUN) return; steps[i++](); fmApply(); if(i<steps.length) setTimeout(next, FM_STEP+(i===1&&steps.length>4?220:0)); else done(); })();
 }
 /* Rasterkarte öffnen und das gesuchte Feld (z. B. C7) pulsieren lassen. */
 function fmOpenMap(boxId, pos){
